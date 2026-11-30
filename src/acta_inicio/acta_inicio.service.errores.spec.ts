@@ -1,29 +1,44 @@
 import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 import axios from 'axios';
 import { ActaInicioService } from './acta_inicio.service';
 import { environment } from 'src/environments/environment';
+import {
+  GestionContractualCrudService,
+  SERVICIOS_EXTERNOS,
+} from 'src/servicios-externos';
 
 // Respuestas con error de los servicios externos y ramas que el flujo
 // completo (acta_inicio.service.spec.ts) no recorre
 describe('ActaInicioService: errores y casos límite', () => {
   let service: ActaInicioService;
+  let crud: GestionContractualCrudService;
   const fallida = { data: { Success: false, Status: '404', Data: null } };
   const exitosa = (Data: any) => ({
     data: { Success: true, Status: '200', Data },
   });
   const ROL = 'ABOGADO_CONTRATACION_RECTOR';
 
-  beforeEach(() => {
-    service = new ActaInicioService(
-      new ConfigService({
-        GESTION_CONTRACTUAL_CRUD: 'http://crud/',
-        GESTION_CONTRACTUAL_MID: 'http://mid/',
-        PROVEEDORES_MID: 'http://proveedores/',
-        ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
-        PLANTILLAS_MID: 'http://plantillas/',
-        PARAMETROS_CRUD: 'http://parametros/',
-      }),
-    );
+  beforeEach(async () => {
+    const modulo = await Test.createTestingModule({
+      providers: [
+        ActaInicioService,
+        ...SERVICIOS_EXTERNOS,
+        {
+          provide: ConfigService,
+          useValue: new ConfigService({
+            GESTION_CONTRACTUAL_CRUD: 'http://crud',
+            GESTION_CONTRACTUAL_MID: 'http://mid',
+            PROVEEDORES_MID: 'http://proveedores',
+            ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores',
+            PLANTILLAS_MID: 'http://plantillas',
+            PARAMETROS_CRUD: 'http://parametros',
+          }),
+        },
+      ],
+    }).compile();
+    service = modulo.get(ActaInicioService);
+    crud = modulo.get(GestionContractualCrudService);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -40,10 +55,7 @@ describe('ActaInicioService: errores y casos límite', () => {
         () => service.obtenerContratoGeneralCrud(1),
       ],
       ['obtenerContratoGeneralMid', () => service.obtenerContratoGeneralMid(1)],
-      [
-        'consultar',
-        () => service.consultar('GESTION_CONTRACTUAL_CRUD', 'ruta'),
-      ],
+      ['consultar', () => service.consultar(crud, 'ruta')],
     ];
 
     it.each(consultas)(
@@ -97,9 +109,7 @@ describe('ActaInicioService: errores y casos límite', () => {
       post.mockRejectedValue(new Error('sin conexión'));
       expect(await service.renderizarHTML('plantilla', {})).toBeNull();
       expect(await service.renderizarPDF({}, '<html></html>')).toBeNull();
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toBeNull();
+      expect(await service.enviar('post', crud, 'ruta', {})).toBeNull();
     });
 
     it('ajusta el ancho del encabezado de la plantilla antes de pedir el PDF', async () => {
@@ -133,12 +143,8 @@ describe('ActaInicioService: errores y casos límite', () => {
         .spyOn(axios, 'post')
         .mockResolvedValueOnce({ data: { Data: { id: 2 } } })
         .mockResolvedValueOnce({ data: { id: 1 } });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 2 });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 1 });
+      expect(await service.enviar('post', crud, 'ruta', {})).toEqual({ id: 2 });
+      expect(await service.enviar('post', crud, 'ruta', {})).toEqual({ id: 1 });
     });
 
     it('la dependencia es null si no hay dependencias o ninguna coincide', async () => {

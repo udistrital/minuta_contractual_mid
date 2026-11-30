@@ -4,8 +4,17 @@ import axios from 'axios';
 import { ActaInicioService } from './acta_inicio.service';
 import { environment } from 'src/environments/environment';
 import { ServiciosMock, SERVICIOS_MOCK } from './mock/servicios-mock';
+import { crearServiciosMock } from './mock/acta_inicio_mock.module';
 import { ESCENARIOS_MOCK } from './mock/datos-mock';
 import { PLANTILLAS_ACTA } from './mock/plantillas-mock';
+import {
+  GestionContractualCrudService,
+  GestionContractualMidService,
+  ParametrosCrudService,
+  PlantillasMidService,
+  ProveedoresMidService,
+  SERVICIOS_EXTERNOS,
+} from 'src/servicios-externos';
 
 // URL de ejemplo para los servicios simulados, así la prueba no depende del .env
 SERVICIOS_MOCK.forEach(
@@ -28,13 +37,13 @@ describe('ActaInicioService', () => {
       imports: [ConfigModule.forRoot({ envFilePath: '.env' })],
     }).compile();
     const configService = configuracion.get(ConfigService);
-    serviciosMock = new ServiciosMock(
-      Object.fromEntries(
-        SERVICIOS_MOCK.map((servicio) => [
-          servicio,
-          configService.get<string>(servicio),
-        ]),
-      ),
+    // Bases como las arma cada service (con la versión), igual que el módulo mock
+    serviciosMock = crearServiciosMock(
+      new GestionContractualCrudService(configService),
+      new GestionContractualMidService(configService),
+      new ProveedoresMidService(configService),
+      new PlantillasMidService(configService),
+      new ParametrosCrudService(configService),
     );
     // Las pruebas no llaman al plantillas_mid real: el PDF sale del render local
     axios.defaults.adapter = serviciosMock.crearAdaptador(() =>
@@ -50,7 +59,7 @@ describe('ActaInicioService', () => {
     serviciosMock.reiniciar();
     const module: TestingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ envFilePath: '.env' })],
-      providers: [ActaInicioService],
+      providers: [ActaInicioService, ...SERVICIOS_EXTERNOS],
     }).compile();
 
     service = module.get<ActaInicioService>(ActaInicioService);

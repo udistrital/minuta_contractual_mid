@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
+import { SERVICIOS_EXTERNOS } from 'src/servicios-externos';
 import axios from 'axios';
 import { MARCADOR_FALTANTE, MinutaService } from './minuta.service';
 import { environment } from 'src/environments/environment';
@@ -12,7 +13,7 @@ describe('MinutaService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [MinutaService, ConfigService],
+      providers: [MinutaService, ...SERVICIOS_EXTERNOS, ConfigService],
     }).compile();
 
     service = module.get<MinutaService>(MinutaService);
@@ -91,18 +92,27 @@ describe('MinutaService', () => {
       'http://clausulas/contratos/1': [{ nombre: 'Cláusula primera' }],
     });
 
-    beforeEach(() => {
-      service = new MinutaService(
-        new ConfigService({
-          GESTION_CONTRACTUAL_MID: 'http://mid/',
-          GESTION_CONTRACTUAL_CRUD: 'http://crud/v1/',
-          PARAMETROS_CRUD: 'http://parametros/v1/',
-          PROVEEDORES_MID: 'http://proveedores/',
-          ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
-          CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas/',
-          PLANTILLAS_MID: 'http://plantillas/',
-        }),
-      );
+    beforeEach(async () => {
+      const modulo = await Test.createTestingModule({
+        providers: [
+          MinutaService,
+          ...SERVICIOS_EXTERNOS,
+          {
+            provide: ConfigService,
+            // Variables como en los ambientes: sin versión ni "/" final
+            useValue: new ConfigService({
+              GESTION_CONTRACTUAL_MID: 'http://mid',
+              GESTION_CONTRACTUAL_CRUD: 'http://crud',
+              PARAMETROS_CRUD: 'http://parametros',
+              PROVEEDORES_MID: 'http://proveedores',
+              ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores',
+              CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas',
+              PLANTILLAS_MID: 'http://plantillas',
+            }),
+          },
+        ],
+      }).compile();
+      service = modulo.get(MinutaService);
     });
 
     afterEach(() => jest.restoreAllMocks());

@@ -1,8 +1,14 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { plantillas } from './conf';
 import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
 import axios from 'axios';
+import {
+  GestionContractualCrudService,
+  GestionContractualMidService,
+  ParametrosCrudService,
+  PlantillasMidService,
+  ProveedoresMidService,
+} from 'src/servicios-externos';
 
 // Fila de amparo tal como la edita el usuario antes de registrar la póliza
 export interface FilaAmparoBorrador {
@@ -29,7 +35,13 @@ export class ActaPolizaService {
     4: 'Aseguradora Solidaria de Colombia',
   };
 
-  constructor(private configService: ConfigService) {}
+  constructor(
+    private readonly gestionContractualCrud: GestionContractualCrudService,
+    private readonly gestionContractualMid: GestionContractualMidService,
+    private readonly parametrosCrud: ParametrosCrudService,
+    private readonly plantillasMid: PlantillasMidService,
+    private readonly proveedoresMid: ProveedoresMidService,
+  ) {}
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
   // lanza ServicioNoDisponibleError si el servicio falla, para no confundir
@@ -367,7 +379,9 @@ export class ActaPolizaService {
 
   // Información de un contrato general por su id (strings)
   private async obtenerContratoGeneralCrud(idContrato: number): Promise<any> {
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_CRUD')}contratos-generales/${idContrato}`;
+    const url = this.gestionContractualCrud.url(
+      `contratos-generales/${idContrato}`,
+    );
     return this.fetchData(url, 'gestion_contractual_crud (contrato)');
   }
 
@@ -376,7 +390,7 @@ export class ActaPolizaService {
     unidadEjecucionId: number,
   ): Promise<string | null> {
     if (!unidadEjecucionId) return null;
-    const url = `${this.configService.get<string>('PARAMETROS_CRUD')}parametro/${unidadEjecucionId}`;
+    const url = this.parametrosCrud.url(`parametro/${unidadEjecucionId}`);
     const data = await this.fetchData(
       url,
       'parametros_crud (unidad del plazo)',
@@ -389,7 +403,9 @@ export class ActaPolizaService {
     const query = encodeURIComponent(
       JSON.stringify({ contrato_general_id: idContrato, activo: true }),
     );
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_MID')}polizas?query=${query}&limit=1`;
+    const url = this.gestionContractualMid.url(
+      `polizas?query=${query}&limit=1`,
+    );
     const data = await this.fetchData(url, 'gestion_contractual_mid (póliza)');
     return Array.isArray(data) ? data[0] : null;
   }
@@ -400,7 +416,9 @@ export class ActaPolizaService {
     polizaId: number,
     borrador?: FilaAmparoBorrador[],
   ) {
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_MID')}amparos-contratos/${idContrato}`;
+    const url = this.gestionContractualMid.url(
+      `amparos-contratos/${idContrato}`,
+    );
     const data = await this.fetchData(url, 'gestion_contractual_mid (amparos)');
     if (!Array.isArray(data)) return [];
 
@@ -419,19 +437,21 @@ export class ActaPolizaService {
 
   // Información del contratista (Persona natural) o contratista y representante (Persona juridica)
   private async obtenerContratista(documentoContratista: string) {
-    const url = `${this.configService.get<string>('PROVEEDORES_MID')}contratistas?id=${documentoContratista}`;
+    const url = this.proveedoresMid.url(
+      `contratistas?id=${documentoContratista}`,
+    );
     return this.fetchData(url, 'proveedores_mid (contratista)');
   }
 
   // Generación de HTML con datos iniciales
   private async renderizarHTML(plantilla_id: string, datos: any) {
-    const url = `${this.configService.get<string>('PLANTILLAS_MID')}plantilla/renderizar-html`;
+    const url = this.plantillasMid.url('plantilla/renderizar-html');
     return this.postData(url, { plantilla_id, data: datos });
   }
 
   // Generación del acta con datos finales
   private async renderizarPDF(datos: any, html: string) {
-    const url = `${this.configService.get<string>('PLANTILLAS_MID')}plantilla/renderizar-pdf`;
+    const url = this.plantillasMid.url('plantilla/renderizar-pdf');
     return this.postData(url, { data: datos, html });
   }
 }

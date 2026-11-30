@@ -5,6 +5,7 @@ import { MinutaService } from './minuta.service';
 import { CreateMinutaDto } from './dto/create-minuta.dto';
 import { UpdateMinutaDto } from './dto/update-minuta.dto';
 import { Minuta } from './entities/minuta.entity';
+import { SERVICIOS_EXTERNOS } from 'src/servicios-externos';
 
 describe('MinutaController', () => {
   let controller: MinutaController;
@@ -13,7 +14,7 @@ describe('MinutaController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MinutaController],
-      providers: [MinutaService, ConfigService],
+      providers: [MinutaService, ...SERVICIOS_EXTERNOS, ConfigService],
     }).compile();
 
     controller = module.get<MinutaController>(MinutaController);
