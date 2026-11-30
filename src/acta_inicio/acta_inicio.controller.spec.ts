@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ActaInicioController } from './acta_inicio.controller';
 import { ActaInicioService } from './acta_inicio.service';
 import { ActaInicioModule } from './acta_inicio.module';
+import { SERVICIOS_EXTERNOS } from 'src/servicios-externos';
 
 describe('ActaInicioController', () => {
   let controller: ActaInicioController;
@@ -13,6 +14,7 @@ describe('ActaInicioController', () => {
       controllers: [ActaInicioController],
       providers: [
         ActaInicioService,
+        ...SERVICIOS_EXTERNOS,
         { provide: ConfigService, useValue: { get: jest.fn() } },
       ],
     }).compile();

@@ -4,6 +4,7 @@ import { HttpStatus } from '@nestjs/common';
 import axios from 'axios';
 import { ActaPolizaService } from './acta_poliza.service';
 import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
+import { SERVICIOS_EXTERNOS } from 'src/servicios-externos';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -89,6 +90,7 @@ describe('ActaPolizaService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ActaPolizaService,
+        ...SERVICIOS_EXTERNOS,
         {
           provide: ConfigService,
           useValue: { get: (k: string) => `http://${k}/` },

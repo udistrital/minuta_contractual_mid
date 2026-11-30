@@ -13,6 +13,14 @@ import {
   SERVICIOS_MOCK,
   ServiciosMock,
 } from './../src/acta_inicio/mock/servicios-mock';
+import { crearServiciosMock } from './../src/acta_inicio/mock/acta_inicio_mock.module';
+import {
+  GestionContractualCrudService,
+  GestionContractualMidService,
+  ParametrosCrudService,
+  PlantillasMidService,
+  ProveedoresMidService,
+} from './../src/servicios-externos';
 
 // Rutas del acta de inicio y del acta de póliza con contrato_id en la consulta
 // (udistrital/argo_documentacion#414).
@@ -247,16 +255,19 @@ describe('Rutas de actas con contrato_id (servicios simulados)', () => {
 });
 
 // Generación real del acta con los servicios externos simulados por el adaptador
-// de axios del modo mock: mismo cuerpo y mismas llamadas salientes que antes.
+// de axios del modo mock: mismo cuerpo y mismas llamadas salientes que antes,
+// ahora con la versión de cada API en la URL (v1 en CRUD, Parámetros y
+// Plantillas; udistrital/argo_documentacion#418).
 describe('Generación del acta de inicio con dependencias simuladas', () => {
   let app: INestApplication;
+  let crearMock: () => ServiciosMock;
   let llamadas: [string, string, any][];
   const adaptadorOriginal = axios.defaults.adapter;
 
   beforeAll(async () => {
     SERVICIOS_MOCK.forEach(
       (servicio) =>
-        (process.env[servicio] = `http://${servicio.toLowerCase()}/`),
+        (process.env[servicio] = `http://${servicio.toLowerCase()}`),
     );
     const moduleFixture = await Test.createTestingModule({
       imports: [
@@ -264,6 +275,15 @@ describe('Generación del acta de inicio con dependencias simuladas', () => {
         ActaInicioModule,
       ],
     }).compile();
+    // Bases del mock como las arma el service de cada API (con su versión)
+    crearMock = () =>
+      crearServiciosMock(
+        moduleFixture.get(GestionContractualCrudService),
+        moduleFixture.get(GestionContractualMidService),
+        moduleFixture.get(ProveedoresMidService),
+        moduleFixture.get(PlantillasMidService),
+        moduleFixture.get(ParametrosCrudService),
+      );
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(new ValidationPipe());
     await app.init();
@@ -271,11 +291,7 @@ describe('Generación del acta de inicio con dependencias simuladas', () => {
 
   beforeEach(() => {
     llamadas = [];
-    const simulados = new ServiciosMock(
-      Object.fromEntries(
-        SERVICIOS_MOCK.map((servicio) => [servicio, process.env[servicio]]),
-      ),
-    ).crearAdaptador(() =>
+    const simulados = crearMock().crearAdaptador(() =>
       Promise.reject(new Error('sin conexión en pruebas')),
     );
     axios.defaults.adapter = (config) => {
@@ -310,24 +326,24 @@ describe('Generación del acta de inicio con dependencias simuladas', () => {
       'pdf',
     ]);
     expect(llamadas.map(([metodo, url]) => `${metodo} ${url}`).sort()).toEqual([
-      'get http://gestion_contractual_crud/actas-inicio',
-      'get http://gestion_contractual_crud/contratistas/contrato/9001',
-      'get http://gestion_contractual_crud/disponibilidad_presupuestal/contrato/9001',
-      'get http://gestion_contractual_crud/estados-contrato/contrato/9001/actual',
-      'get http://gestion_contractual_crud/lugares-ejecucion/contrato/9001',
+      'get http://gestion_contractual_crud/v1/actas-inicio',
+      'get http://gestion_contractual_crud/v1/contratistas/contrato/9001',
+      'get http://gestion_contractual_crud/v1/disponibilidad_presupuestal/contrato/9001',
+      'get http://gestion_contractual_crud/v1/estados-contrato/contrato/9001/actual',
+      'get http://gestion_contractual_crud/v1/lugares-ejecucion/contrato/9001',
       'get http://gestion_contractual_mid/contratos-generales/9001?ids=true',
       'get http://gestion_contractual_mid/polizas?query=%7B%22contrato_general_id%22%3A9001%2C%22activo%22%3Atrue%7D&limit=0',
       'get http://gestion_contractual_mid/supervisores/contrato/9001',
-      'get http://parametros_crud/parametro/211',
+      'get http://parametros_crud/v1/parametro/211',
       'get http://proveedores_mid/contratistas?id=1032456789',
       'get http://proveedores_mid/contratistas?id=79845123',
-      'post http://gestion_contractual_crud/actas-inicio',
-      'post http://gestion_contractual_crud/estados-contrato',
-      'post http://plantillas_mid/plantilla/renderizar-html',
-      'post http://plantillas_mid/plantilla/renderizar-pdf',
+      'post http://gestion_contractual_crud/v1/actas-inicio',
+      'post http://gestion_contractual_crud/v1/estados-contrato',
+      'post http://plantillas_mid/v1/plantilla/renderizar-html',
+      'post http://plantillas_mid/v1/plantilla/renderizar-pdf',
     ]);
     const escrituras = llamadas.filter(([, url]) =>
-      url.startsWith('http://gestion_contractual_crud/'),
+      url.startsWith('http://gestion_contractual_crud/v1/'),
     );
     escrituras
       .filter(([metodo]) => metodo === 'post')

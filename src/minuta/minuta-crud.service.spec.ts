@@ -6,17 +6,19 @@ import {
   MARCADOR_FALTANTE,
   MinutaService,
 } from './minuta.service';
+import { SERVICIOS_EXTERNOS } from 'src/servicios-externos';
 
-// Datos ficticios. Las URL replican la forma de las variables de entorno:
-// terminan en "/" y la del CRUD incluye v1/.
+// Datos ficticios. Las variables van como en los ambientes, sin versión ni
+// "/" final; la versión la agrega el service de cada API (v1 en el CRUD,
+// Parámetros y Plantillas; los MID y cláusulas no tienen).
 const config: Record<string, string> = {
-  GESTION_CONTRACTUAL_CRUD: 'http://crud/v1/',
-  GESTION_CONTRACTUAL_MID: 'http://mid/',
-  PARAMETROS_CRUD: 'http://parametros/v1/',
-  PROVEEDORES_MID: 'http://proveedores/',
-  ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/v1/',
-  CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas/v1/',
-  PLANTILLAS_MID: 'http://plantillas/v1/',
+  GESTION_CONTRACTUAL_CRUD: 'http://crud',
+  GESTION_CONTRACTUAL_MID: 'http://mid',
+  PARAMETROS_CRUD: 'http://parametros',
+  PROVEEDORES_MID: 'http://proveedores',
+  ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores',
+  CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas',
+  PLANTILLAS_MID: 'http://plantillas',
 };
 
 const URL = {
@@ -30,8 +32,8 @@ const URL = {
   vigencia: (id: number) => `http://parametros/v1/parametro/${id}`,
   unidadPlazo: (id: number) => `http://parametros/v1/parametro/${id}`,
   contratista: (doc: string) => `http://proveedores/contratistas?id=${doc}`,
-  ordenadorArgo: (id: number) => `http://ordenadores/v1/ordenadores/${id}`,
-  clausulas: (id: number) => `http://clausulas/v1/contratos/${id}`,
+  ordenadorArgo: (id: number) => `http://ordenadores/ordenadores/${id}`,
+  clausulas: (id: number) => `http://clausulas/contratos/${id}`,
   html: 'http://plantillas/v1/plantilla/renderizar-html',
   pdf: 'http://plantillas/v1/plantilla/renderizar-pdf',
 };
@@ -143,6 +145,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MinutaService,
+        ...SERVICIOS_EXTERNOS,
         { provide: ConfigService, useValue: { get: (k: string) => config[k] } },
       ],
     }).compile();
