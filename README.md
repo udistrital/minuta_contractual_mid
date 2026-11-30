@@ -23,8 +23,19 @@ ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
 ```
 Nota: En caso de no asignar el puerto en las variables de entorno, se asignará el puerto por defecto.
-Nota: Las URLs de los servicios deben terminar en `/`.
-Nota: `GESTION_CONTRACTUAL_CRUD` incluye el prefijo de versión del CRUD, por ejemplo `https://<host>/gestion_contractual_crud/v1/`; las rutas del código no lo repiten.
+Nota: Las URLs de los servicios van **sin versión y sin `/` final**, por ejemplo `https://<host>/gestion_contractual_crud`. La versión y la `/` las agrega el código: hay un service por cada API externa en `src/servicios-externos/`, y cada uno tiene su versión en una constante (`VERSION_<VARIABLE>`). Si la variable trae `/` final, no se duplica.
+
+| Variable | API | Versión que agrega el código |
+| --- | --- | --- |
+| `GESTION_CONTRACTUAL_CRUD` | gestion_contractual_crud | `v1` |
+| `PARAMETROS_CRUD` | parametros_crud | `v1` |
+| `PLANTILLAS_MID` | plantillas_mid | `v1` |
+| `GESTION_CONTRACTUAL_MID` | gestion_contractual_mid | ninguna |
+| `PROVEEDORES_MID` | proveedores_mid | ninguna |
+| `ORDENADORES_SUPERVISORES_CONTRATACION_MID` | ordenadores_supervisores_contratacion_mid | ninguna |
+| `CLAUSULAS_PARAGRAFOS_CRUD` | clausulas_paragrafos_crud | ninguna |
+
+Las versiones salen del Swagger de cada API: `basePath: /v1` en las de Beego; las de NestJS exponen sus rutas en la raíz.
 
 ### Minuta
 
