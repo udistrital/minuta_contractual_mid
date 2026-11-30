@@ -23,7 +23,9 @@ ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
 ```
 Nota: En caso de no asignar el puerto en las variables de entorno, se asignará el puerto por defecto.
-Nota: Las URLs de los servicios van **sin versión y sin `/` final**, por ejemplo `https://<host>/gestion_contractual_crud`. La versión y la `/` las agrega el código: hay un service por cada API externa en `src/servicios-externos/`, y cada uno tiene su versión en una constante (`VERSION_<VARIABLE>`). Si la variable trae `/` final, no se duplica.
+Nota: Cada variable trae la URL del servicio, por ejemplo `https://<host>/gestion_contractual_crud`. La versión y la `/` las agrega el código: hay un service por cada API externa en `src/servicios-externos/`, y cada uno tiene su versión en una constante (`VERSION_<VARIABLE>`). Si la variable trae `/` final, no se duplica.
+
+**Despliegue:** La versión se agrega en el código. Si una variable todavía la trae, no se duplica. Recomendado: dejar las variables sin versión ni "/" final.
 
 | Variable | API | Versión que agrega el código |
 | --- | --- | --- |

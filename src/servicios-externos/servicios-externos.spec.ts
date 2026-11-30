@@ -78,6 +78,19 @@ describe('Services de las API externas', () => {
       expect(crear(base).url(rutaPedida)).toBe(esperado);
     });
 
+    const conVersion = esperado.startsWith('http://host/v1/');
+    it.each([
+      ['/v1', 'http://host/v1'],
+      ['/v1/', 'http://host/v1/'],
+    ])('base que ya trae %s', (_caso, base) => {
+      // Con versión: no se duplica. Sin versión: la base se usa tal cual.
+      expect(crear(base).url(ruta)).toBe(
+        conVersion
+          ? esperado
+          : esperado.replace('http://host/', 'http://host/v1/'),
+      );
+    });
+
     it(`lee la URL de ${variable} y dice si está configurada`, () => {
       expect(crear('http://host').configurado()).toBe(true);
       expect(crear('').configurado()).toBe(false);

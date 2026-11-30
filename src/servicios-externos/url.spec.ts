@@ -43,6 +43,33 @@ describe('unirUrl', () => {
     ).toBe('http://crud/v1/ordenadores/?query=a:1,b:2&limit=0');
   });
 
+  it.each([
+    ['sin versión', 'http://crud'],
+    ['con /v1', 'http://crud/v1'],
+    ['con /v1/', 'http://crud/v1/'],
+  ])('base %s: no duplica la versión', (_caso, base) => {
+    expect(unirUrl(base, 'v1', 'ordenadores/')).toBe(
+      'http://crud/v1/ordenadores/',
+    );
+  });
+
+  it('reconoce la versión en mayúscula y deja la base como viene', () => {
+    expect(unirUrl('http://crud/V1/', 'v1', 'ordenadores/')).toBe(
+      'http://crud/V1/ordenadores/',
+    );
+  });
+
+  it('solo omite la versión si la base termina en ella', () => {
+    expect(unirUrl('http://crud/v12', 'v1', 'x')).toBe('http://crud/v12/v1/x');
+    expect(unirUrl('http://crudv1', 'v1', 'x')).toBe('http://crudv1/v1/x');
+  });
+
+  it('sin versión, la base se usa tal cual aunque termine en /v1', () => {
+    expect(unirUrl('http://mid/v1', null, 'contratos-generales/1')).toBe(
+      'http://mid/v1/contratos-generales/1',
+    );
+  });
+
   it('sin base deja la URL relativa (la variable de entorno falta)', () => {
     expect(unirUrl(undefined, 'v1', 'parametro/1')).toBe('/v1/parametro/1');
   });
