@@ -1,5 +1,4 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { camposPlantilla, plantillas, estiloEncabezadoPdf } from './conf';
 import { environment } from 'src/environments/environment';
 import axios from 'axios';
@@ -15,12 +14,28 @@ import {
     formatearPlazo,
     sumarPlazo,
 } from './utils/formato';
+import {
+    ServicioExterno,
+    GestionContractualCrudService,
+    GestionContractualMidService,
+    ParametrosCrudService,
+    PlantillasMidService,
+    ProveedoresMidService,
+    OrdenadoresSupervisoresMidService,
+} from 'src/servicios-externos';
 
 const SIN_DATO = 'XXXXXXX';
 
 @Injectable()
 export class ActaInicioService {
-    constructor(private configService: ConfigService) { }
+    constructor(
+        private readonly gestionContractualCrud: GestionContractualCrudService,
+        private readonly gestionContractualMid: GestionContractualMidService,
+        private readonly parametrosCrud: ParametrosCrudService,
+        private readonly plantillasMid: PlantillasMidService,
+        private readonly proveedoresMid: ProveedoresMidService,
+        private readonly ordenadoresSupervisoresMid: OrdenadoresSupervisoresMidService,
+    ) { }
 
     // Vista previa del acta de inicio (PDF en base64), sin guardar
     async obtenerMinuta(idContrato: number, entrada: DatosActaInicioDto = {}) {
@@ -276,11 +291,7 @@ export class ActaInicioService {
     // Número de documento del contratista asociado a un contrato general
     async obtenerDocumento(idContrato: number): Promise<any> {
         try {
-            const urlGestionContractualCrud: string = this.configService.get<string>(
-                'GESTION_CONTRACTUAL_CRUD',
-            );
-
-            const url = `${urlGestionContractualCrud}contratistas/contrato/${idContrato}`;
+            const url = this.gestionContractualCrud.url(`contratistas/contrato/${idContrato}`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -296,10 +307,7 @@ export class ActaInicioService {
     // Información del contratista (Persona natural) o contratista y representante (Persona juridica)
     async obtenerContratista(documentoContratista: number) {
         try {
-            const urlProveedoresMid: string =
-                this.configService.get<string>('PROVEEDORES_MID');
-
-            const url = `${urlProveedoresMid}contratistas?id=${documentoContratista}`;
+            const url = this.proveedoresMid.url(`contratistas?id=${documentoContratista}`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -315,11 +323,7 @@ export class ActaInicioService {
     // Id de argo del ordenador asociado a un contrato general
     async obtenerOrdenadorArgoId(idContrato: number) {
         try {
-            const urlGestionContractualCrud: string = this.configService.get<string>(
-                'GESTION_CONTRACTUAL_CRUD',
-            );
-
-            const url = `${urlGestionContractualCrud}ordenador-contrato/contrato/${idContrato}`;
+            const url = this.gestionContractualCrud.url(`ordenador-contrato/contrato/${idContrato}`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -335,12 +339,7 @@ export class ActaInicioService {
     // Información del ordenador (Argo)
     async obtenerOrdenador(idArgo: number) {
         try {
-            const urlOrdenadoresSupervisoresMId: string =
-                this.configService.get<string>(
-                    'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
-                );
-
-            const url = `${urlOrdenadoresSupervisoresMId}ordenadores/${idArgo}`;
+            const url = this.ordenadoresSupervisoresMid.url(`ordenadores/${idArgo}`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -378,12 +377,8 @@ export class ActaInicioService {
     // Información de un acta de inicio por su id contrato
     async obtenerActaInicio(idContrato: number): Promise<any> {
         try {
-            const urlGestionContractualCrud: string = this.configService.get<string>(
-                'GESTION_CONTRACTUAL_CRUD',
-            );
-
             // El CRUD responde la lista de actas sin formato estándar
-            const url = `${urlGestionContractualCrud}actas-inicio`;
+            const url = this.gestionContractualCrud.url('actas-inicio');
             const { data } = await axios.get<any>(url);
 
             if (!Array.isArray(data)) {
@@ -406,11 +401,7 @@ export class ActaInicioService {
     // Información de un contrato general por su id (strings)
     async obtenerContratoGeneralCrud(idContrato: number): Promise<any> {
         try {
-            const urlGestionContractualCrud: string = this.configService.get<string>(
-                'GESTION_CONTRACTUAL_CRUD',
-            );
-
-            const url = `${urlGestionContractualCrud}contratos-generales/${idContrato}`;
+            const url = this.gestionContractualCrud.url(`contratos-generales/${idContrato}`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -426,11 +417,7 @@ export class ActaInicioService {
     // Información de un contrato general por su id (id's)
     async obtenerContratoGeneralMid(idContrato: number): Promise<any> {
         try {
-            const urlGestionContractualMid: string = this.configService.get<string>(
-                'GESTION_CONTRACTUAL_MID',
-            );
-
-            const url = `${urlGestionContractualMid}contratos-generales/${idContrato}?ids=true`;
+            const url = this.gestionContractualMid.url(`contratos-generales/${idContrato}?ids=true`);
             const { data } = await axios.get<any>(url);
 
             if (!data.Success || data.Status != '200') {
@@ -446,9 +433,7 @@ export class ActaInicioService {
     // Generación de HTML con datos iniciales
     async renderizarHTML(plantilla_id: string, datos: any) {
         try {
-            const urlPlantillasMid: string =
-                this.configService.get<string>('PLANTILLAS_MID');
-            const url = `${urlPlantillasMid}plantilla/renderizar-html`;
+            const url = this.plantillasMid.url('plantilla/renderizar-html');
             const { data } = await axios.post<any>(url, { plantilla_id, data: datos });
 
             if (!data.Success || data.Status != '200') {
@@ -464,10 +449,7 @@ export class ActaInicioService {
     // Generación de minuta con datos finales
     async renderizarPDF(datos: any, html: string) {
         try {
-            const urlPlantillasMid: string =
-                this.configService.get<string>('PLANTILLAS_MID');
-
-            const url = `${urlPlantillasMid}plantilla/renderizar-pdf`;
+            const url = this.plantillasMid.url('plantilla/renderizar-pdf');
             const { data } = await axios.post<any>(url, {
                 data: datos,
                 html: html.replace('</head>', `${estiloEncabezadoPdf}</head>`),
@@ -498,14 +480,14 @@ export class ActaInicioService {
             this.obtenerContratoGeneralMid(idContrato),
             this.obtenerDocumento(idContrato),
             this.obtenerActaInicio(idContrato),
-            this.consultar('GESTION_CONTRACTUAL_MID', `supervisores/contrato/${idContrato}`),
+            this.consultar(this.gestionContractualMid, `supervisores/contrato/${idContrato}`),
             this.consultar(
-                'GESTION_CONTRACTUAL_MID',
+                this.gestionContractualMid,
                 `polizas?query=${encodeURIComponent(JSON.stringify({ contrato_general_id: idContrato, activo: true }))}&limit=0`,
             ),
-            this.consultar('GESTION_CONTRACTUAL_CRUD', `disponibilidad_presupuestal/contrato/${idContrato}`),
-            this.consultar('GESTION_CONTRACTUAL_CRUD', `lugares-ejecucion/contrato/${idContrato}`),
-            this.consultar('GESTION_CONTRACTUAL_CRUD', `estados-contrato/contrato/${idContrato}/actual`),
+            this.consultar(this.gestionContractualCrud, `disponibilidad_presupuestal/contrato/${idContrato}`),
+            this.consultar(this.gestionContractualCrud, `lugares-ejecucion/contrato/${idContrato}`),
+            this.consultar(this.gestionContractualCrud, `estados-contrato/contrato/${idContrato}/actual`),
         ]);
 
         // Si gestion_contractual_mid no responde, se usa el contrato del CRUD
@@ -523,7 +505,7 @@ export class ActaInicioService {
         const [contratista, unidadEjecucion, supervisorProveedor, dependencia] =
             await Promise.all([
                 documentoProveedor ? this.obtenerContratista(documentoProveedor) : null,
-                this.consultar('PARAMETROS_CRUD', `parametro/${contrato.unidad_ejecucion_id}`),
+                this.consultar(this.parametrosCrud, `parametro/${contrato.unidad_ejecucion_id}`),
                 // Ciudad de expedición del documento del supervisor (Ágora)
                 supervisor?.documento ? this.obtenerContratista(supervisor.documento) : null,
                 this.obtenerDependencia(lugar?.sede_id, lugar?.dependencia_id),
@@ -657,7 +639,7 @@ export class ActaInicioService {
     async obtenerActaPorContrato(idContrato: number) {
         const [actaInicio, documentos, tipoDocumentoId] = await Promise.all([
             this.obtenerActaInicio(idContrato),
-            this.consultar('GESTION_CONTRACTUAL_CRUD', `documentos-contratos/contrato/${idContrato}`),
+            this.consultar(this.gestionContractualCrud, `documentos-contratos/contrato/${idContrato}`),
             this.obtenerTipoDocumentoActa(),
         ]);
         if (!actaInicio) {
@@ -741,7 +723,7 @@ export class ActaInicioService {
             return null;
         }
         const dependencias = await this.consultar(
-            'GESTION_CONTRACTUAL_MID',
+            this.gestionContractualMid,
             `espacios-fisicos/dependencias-sede/${sedeId}`,
         );
         return (
@@ -754,7 +736,7 @@ export class ActaInicioService {
     // Tipo de documento "Acta de inicio" en Parámetros (mismo tipo de la minuta)
     async obtenerTipoDocumentoActa(): Promise<number> {
         const minuta = await this.consultar(
-            'PARAMETROS_CRUD',
+            this.parametrosCrud,
             `parametro/${environment.TIPO_DOCUMENTO_ID_PARAMETROS.MINUTA}`,
         );
         if (!minuta?.TipoParametroId?.Id) {
@@ -764,7 +746,7 @@ export class ActaInicioService {
             `TipoParametroId__Id:${minuta.TipoParametroId.Id},Nombre__icontains:acta de inicio,Activo:true`,
         );
         const parametros = await this.consultar(
-            'PARAMETROS_CRUD',
+            this.parametrosCrud,
             `parametro?query=${consulta}&limit=0`,
         );
         return parametros?.[0]?.Id ?? null;
@@ -797,13 +779,13 @@ export class ActaInicioService {
             activo: true,
         };
         return actaExistente?.id
-            ? this.enviar('put', 'GESTION_CONTRACTUAL_CRUD', `actas-inicio/${actaExistente.id}`, acta)
-            : this.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'actas-inicio', acta);
+            ? this.enviar('put', this.gestionContractualCrud, `actas-inicio/${actaExistente.id}`, acta)
+            : this.enviar('post', this.gestionContractualCrud, 'actas-inicio', acta);
     }
 
     // Cambiar el estado del contrato a "En ejecución"
     async registrarEstado(idContrato: number, estadoActual: any, entrada: GenerarActaInicioDto) {
-        return this.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'estados-contrato', {
+        return this.enviar('post', this.gestionContractualCrud, 'estados-contrato', {
             contrato_general_id: Number(idContrato),
             usuario_id: entrada.usuario_id,
             usuario_rol: entrada.usuario_rol,
@@ -814,9 +796,9 @@ export class ActaInicioService {
     }
 
     // GET a un servicio; acepta respuestas con formato estándar o sin él
-    async consultar(servicio: string, ruta: string): Promise<any> {
+    async consultar(servicio: ServicioExterno, ruta: string): Promise<any> {
         try {
-            const url = `${this.configService.get<string>(servicio)}${ruta}`;
+            const url = servicio.url(ruta);
             const { data } = await axios.get<any>(url);
             if (data && typeof data === 'object' && 'Data' in data) {
                 return data.Success === false ? null : data.Data;
@@ -828,9 +810,9 @@ export class ActaInicioService {
     }
 
     // POST o PUT a un servicio
-    async enviar(metodo: 'post' | 'put', servicio: string, ruta: string, body: any): Promise<any> {
+    async enviar(metodo: 'post' | 'put', servicio: ServicioExterno, ruta: string, body: any): Promise<any> {
         try {
-            const url = `${this.configService.get<string>(servicio)}${ruta}`;
+            const url = servicio.url(ruta);
             const { data } = await axios[metodo]<any>(url, body);
             return data && typeof data === 'object' && 'Data' in data ? data.Data : data;
         } catch {
