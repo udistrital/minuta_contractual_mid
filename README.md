@@ -23,8 +23,7 @@ ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
 ```
 Nota: En caso de no asignar el puerto en las variables de entorno, se asignará el puerto por defecto.
-Nota: Las URLs de los servicios deben terminar en `/`.
-Nota: `GESTION_CONTRACTUAL_CRUD` incluye el prefijo de versión del CRUD, por ejemplo `https://<host>/gestion_contractual_crud/v1/`; las rutas del código no lo repiten.
+Nota: Las peticiones a estos servicios están centralizadas en `src/services`. La URL se arma con el host de la variable y el endpoint mediante `src/utils/url.utils.ts`: la barra final es opcional y los servicios versionados (`GESTION_CONTRACTUAL_CRUD`, `PARAMETROS_CRUD`, `ORDENADORES_SUPERVISORES_CONTRATACION_MID` y `PLANTILLAS_MID`) reciben `/v1` si el host no lo trae, sin duplicarlo. `GESTION_CONTRACTUAL_MID`, `CLAUSULAS_PARAGRAFOS_CRUD` y `PROVEEDORES_MID` se usan sin versión. Cada servicio es una clase en `src/services` que extiende `ServicioHttpBase` y define su variable y su versión; todas responden `{ status, data, error }`.
 
 ### Minuta
 
