@@ -2,11 +2,22 @@ import { Injectable, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { plantillas, RECURSOS_CRUD } from './conf';
 import { environment } from 'src/environments/environment';
-import axios from 'axios';
 import { RespuestaMinutaDto } from './dto/respuesta-minuta.dto';
 import { ServicioNoDisponibleError } from './servicio-no-disponible.error';
 import { numeroALetras } from './numero-a-letras';
 import { formatearFechaEnEspanol, formatearValorPesos } from './formatos';
+import { RespuestaServicio } from '../services/servicio-http.base';
+import {
+  ErrorServicio,
+  validarRespuesta,
+} from '../services/respuesta-servicio';
+import { GestionContractualCrudService } from '../services/gestion-contractual-crud.service';
+import { GestionContractualMidService } from '../services/gestion-contractual-mid.service';
+import { ParametrosCrudService } from '../services/parametros-crud.service';
+import { ProveedoresMidService } from '../services/proveedores-mid.service';
+import { OrdenadorSupervisorMidService } from '../services/ordenador-supervisor-mid.service';
+import { ClausulasParagrafosCrudService } from '../services/clausulas-paragrafos-crud.service';
+import { PlantillasMidService } from '../services/plantillas-mid.service';
 
 // Marcador de los datos que todavía no existen (por ejemplo, el número de
 // contrato antes de quedar suscrito).
@@ -39,14 +50,41 @@ export const SERVICIOS_MINUTA = {
 
 @Injectable()
 export class MinutaService {
-  constructor(private configService: ConfigService) {}
+  private readonly gestionContractualCrud: GestionContractualCrudService;
+  private readonly gestionContractualMid: GestionContractualMidService;
+  private readonly parametrosCrud: ParametrosCrudService;
+  private readonly proveedoresMid: ProveedoresMidService;
+  private readonly ordenadorSupervisorMid: OrdenadorSupervisorMidService;
+  private readonly clausulasParagrafosCrud: ClausulasParagrafosCrudService;
+  private readonly plantillasMid: PlantillasMidService;
+
+  constructor(private configService: ConfigService) {
+    this.gestionContractualCrud = new GestionContractualCrudService(
+      this.configService,
+    );
+    this.gestionContractualMid = new GestionContractualMidService(
+      this.configService,
+    );
+    this.parametrosCrud = new ParametrosCrudService(this.configService);
+    this.proveedoresMid = new ProveedoresMidService(this.configService);
+    this.ordenadorSupervisorMid = new OrdenadorSupervisorMidService(
+      this.configService,
+    );
+    this.clausulasParagrafosCrud = new ClausulasParagrafosCrudService(
+      this.configService,
+    );
+    this.plantillasMid = new PlantillasMidService(this.configService);
+  }
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
   // lanza ServicioNoDisponibleError si el servicio falla, para no confundir
   // una dependencia caída con un dato vacío.
-  private async fetchData(url: string, servicio: string): Promise<any> {
+  private async fetchData(
+    peticion: Promise<RespuestaServicio>,
+    servicio: string,
+  ): Promise<any> {
     try {
-      const { data } = await axios.get(url);
+      const data = validarRespuesta(await peticion);
       if (Number(data?.Status) === HttpStatus.NOT_FOUND) return null;
       if (!data?.Success || Number(data.Status) !== HttpStatus.OK) {
         throw new ServicioNoDisponibleError(servicio);
@@ -54,19 +92,23 @@ export class MinutaService {
       return data.Data;
     } catch (error: any) {
       if (error instanceof ServicioNoDisponibleError) throw error;
-      if (error.response?.status === HttpStatus.NOT_FOUND) return null;
+      if (
+        error instanceof ErrorServicio &&
+        error.status === HttpStatus.NOT_FOUND
+      ) {
+        return null;
+      }
       throw new ServicioNoDisponibleError(servicio);
     }
   }
 
   // Envía una solicitud POST. Cualquier fallo es del servicio que la recibe.
   private async postData(
-    url: string,
-    body: any,
+    peticion: Promise<RespuestaServicio>,
     servicio: string,
   ): Promise<any> {
     try {
-      const { data } = await axios.post(url, body);
+      const data = validarRespuesta(await peticion);
       if (
         !data?.Success ||
         Number(data.Status) !== HttpStatus.OK ||
@@ -402,15 +444,21 @@ export class MinutaService {
 
   // Información de un contrato general por su id (id's y valores)
   private async obtenerContratoGeneralMid(idContrato: number): Promise<any> {
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_MID')}contratos-generales/${idContrato}?ids=true`;
-    return this.fetchData(url, SERVICIOS_MINUTA.mid);
+    return this.fetchData(
+      this.gestionContractualMid.get(
+        `contratos-generales/${idContrato}?ids=true`,
+      ),
+      SERVICIOS_MINUTA.mid,
+    );
   }
 
   // Año de la vigencia: el contrato guarda el Id del parámetro (tipo 121)
   private async obtenerVigencia(vigenciaId: number): Promise<string | null> {
     if (!vigenciaId) return null;
-    const url = `${this.configService.get<string>('PARAMETROS_CRUD')}parametro/${vigenciaId}`;
-    const data = await this.fetchData(url, SERVICIOS_MINUTA.parametros);
+    const data = await this.fetchData(
+      this.parametrosCrud.get(`parametro/${vigenciaId}`),
+      SERVICIOS_MINUTA.parametros,
+    );
     return data?.Nombre ?? null;
   }
 
@@ -419,45 +467,59 @@ export class MinutaService {
     unidadEjecucionId: number,
   ): Promise<string | null> {
     if (!unidadEjecucionId) return null;
-    const url = `${this.configService.get<string>('PARAMETROS_CRUD')}parametro/${unidadEjecucionId}`;
-    const data = await this.fetchData(url, SERVICIOS_MINUTA.parametros);
+    const data = await this.fetchData(
+      this.parametrosCrud.get(`parametro/${unidadEjecucionId}`),
+      SERVICIOS_MINUTA.parametros,
+    );
     return data?.Nombre || null;
   }
 
   // CDP activos del contrato, en el orden en que los devuelve el CRUD
   private async obtenerDisponibilidades(idContrato: number) {
     const query = `query=contrato_general_id.id:${idContrato},activo:true&limit=0`;
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_CRUD')}${RECURSOS_CRUD.disponibilidadPresupuestal}/?${query}`;
-    return this.fetchData(url, SERVICIOS_MINUTA.crud);
+    return this.fetchData(
+      this.gestionContractualCrud.get(
+        `${RECURSOS_CRUD.disponibilidadPresupuestal}/?${query}`,
+      ),
+      SERVICIOS_MINUTA.crud,
+    );
   }
 
   // Información del contratista (Persona natural) o contratista y representante (Persona juridica)
   private async obtenerContratista(documentoContratista: string) {
     if (!documentoContratista) return null;
-    const url = `${this.configService.get<string>('PROVEEDORES_MID')}contratistas?id=${documentoContratista}`;
-    return this.fetchData(url, SERVICIOS_MINUTA.proveedores);
+    return this.fetchData(
+      this.proveedoresMid.get(`contratistas?id=${documentoContratista}`),
+      SERVICIOS_MINUTA.proveedores,
+    );
   }
 
   // Id de argo del ordenador asociado a un contrato general
   // (el registro activo más reciente; un arreglo vacío es que no hay ordenador)
   private async obtenerOrdenadorArgoId(idContrato: number) {
     const query = `query=contrato_general_id.id:${idContrato},activo:true&sortby=fecha_creacion,id&order=desc&limit=1`;
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_CRUD')}${RECURSOS_CRUD.ordenador}/?${query}`;
-    const data = await this.fetchData(url, SERVICIOS_MINUTA.crud);
+    const data = await this.fetchData(
+      this.gestionContractualCrud.get(`${RECURSOS_CRUD.ordenador}/?${query}`),
+      SERVICIOS_MINUTA.crud,
+    );
     return Array.isArray(data) ? data[0]?.ordenador_argo_id : undefined;
   }
 
   // Información del ordenador (Argo)
   private async obtenerOrdenador(idArgo: number) {
     if (!idArgo) return null;
-    const url = `${this.configService.get<string>('ORDENADORES_SUPERVISORES_CONTRATACION_MID')}ordenadores/${idArgo}`;
-    return this.fetchData(url, SERVICIOS_MINUTA.ordenadores);
+    return this.fetchData(
+      this.ordenadorSupervisorMid.get(`ordenadores/${idArgo}`),
+      SERVICIOS_MINUTA.ordenadores,
+    );
   }
 
   // Clausulas asociadas al id de un contrato general (contiene variables {{}} a reemplazar)
   private async obtenerPlantillaClausulas(idContrato: number) {
-    const url = `${this.configService.get<string>('CLAUSULAS_PARAGRAFOS_CRUD')}contratos/${idContrato}`;
-    return this.fetchData(url, SERVICIOS_MINUTA.clausulas);
+    return this.fetchData(
+      this.clausulasParagrafosCrud.get(`contratos/${idContrato}`),
+      SERVICIOS_MINUTA.clausulas,
+    );
   }
 
   // Lista de amparos
@@ -469,26 +531,32 @@ export class MinutaService {
   // Lista de especificaciones técnicas asociadas al id de un contrato general
   private async obtenerEspecificacionesTecnicas(idContrato: number) {
     const query = `query=contrato_general_id.id:${idContrato},activo:true&limit=0`;
-    const url = `${this.configService.get<string>('GESTION_CONTRACTUAL_CRUD')}${RECURSOS_CRUD.especificacionTecnica}/?${query}`;
-    return this.fetchData(url, SERVICIOS_MINUTA.crud);
+    return this.fetchData(
+      this.gestionContractualCrud.get(
+        `${RECURSOS_CRUD.especificacionTecnica}/?${query}`,
+      ),
+      SERVICIOS_MINUTA.crud,
+    );
   }
 
   // Generación de HTML con datos iniciales
   private async renderizarHTML(plantilla_id: string, datos: any) {
-    const url = `${this.configService.get<string>('PLANTILLAS_MID')}plantilla/renderizar-html`;
     return this.postData(
-      url,
-      { plantilla_id, data: datos },
+      this.plantillasMid.post('plantilla/renderizar-html', {
+        plantilla_id,
+        data: datos,
+      }),
       SERVICIOS_MINUTA.renderizadoHtml,
     );
   }
 
   // Generación de minuta con datos finales
   private async renderizarPDF(datos: any, html: string) {
-    const url = `${this.configService.get<string>('PLANTILLAS_MID')}plantilla/renderizar-pdf`;
     return this.postData(
-      url,
-      { data: datos, html },
+      this.plantillasMid.post('plantilla/renderizar-pdf', {
+        data: datos,
+        html,
+      }),
       SERVICIOS_MINUTA.renderizadoPdf,
     );
   }

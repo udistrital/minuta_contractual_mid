@@ -81,7 +81,8 @@ describe('MinutaService', () => {
           ciudad_expedicion_documento: 'Tunja',
         },
       },
-      'http://ordenadores/ordenadores/7': {
+      // La variable no trae /v1: la capa de servicios lo agrega
+      'http://ordenadores/v1/ordenadores/7': {
         nombre_ordenador: 'Ordenador del Gasto',
         documento: '79111222',
         nombre_ciudad: 'Bogotá D.C.',
@@ -103,6 +104,15 @@ describe('MinutaService', () => {
           PLANTILLAS_MID: 'http://plantillas/',
         }),
       );
+      // La capa de servicios hace cada petición con axios.request; se pasa al
+      // método simulado como (url, config) o (url, body, config).
+      jest
+        .spyOn(axios, 'request')
+        .mockImplementation(({ method, url, data, ...config }: any) =>
+          method === 'post' || method === 'put'
+            ? (axios as any)[method](url, data, config)
+            : (axios as any)[method](url, config),
+        );
     });
 
     afterEach(() => jest.restoreAllMocks());

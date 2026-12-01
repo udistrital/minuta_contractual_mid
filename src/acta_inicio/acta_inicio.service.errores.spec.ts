@@ -24,7 +24,19 @@ describe('ActaInicioService: errores y casos límite', () => {
         PARAMETROS_CRUD: 'http://parametros/',
       }),
     );
+    // La capa de servicios hace cada petición con axios.request; se pasa al
+    // método simulado como (url, config) o (url, body, config).
+    jest
+      .spyOn(axios, 'request')
+      .mockImplementation(({ method, url, data, ...config }: any) =>
+        method === 'post' || method === 'put'
+          ? (axios as any)[method](url, data, config)
+          : (axios as any)[method](url, config),
+      );
   });
+
+  // Servicio del CRUD con el que se llaman consultar y enviar
+  const crud = () => (service as any).gestionContractualCrud;
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -40,10 +52,7 @@ describe('ActaInicioService: errores y casos límite', () => {
         () => service.obtenerContratoGeneralCrud(1),
       ],
       ['obtenerContratoGeneralMid', () => service.obtenerContratoGeneralMid(1)],
-      [
-        'consultar',
-        () => service.consultar('GESTION_CONTRACTUAL_CRUD', 'ruta'),
-      ],
+      ['consultar', () => service.consultar(crud(), 'ruta')],
     ];
 
     it.each(consultas)(
@@ -97,9 +106,7 @@ describe('ActaInicioService: errores y casos límite', () => {
       post.mockRejectedValue(new Error('sin conexión'));
       expect(await service.renderizarHTML('plantilla', {})).toBeNull();
       expect(await service.renderizarPDF({}, '<html></html>')).toBeNull();
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toBeNull();
+      expect(await service.enviar('post', crud(), 'ruta', {})).toBeNull();
     });
 
     it('ajusta el ancho del encabezado de la plantilla antes de pedir el PDF', async () => {
@@ -133,12 +140,12 @@ describe('ActaInicioService: errores y casos límite', () => {
         .spyOn(axios, 'post')
         .mockResolvedValueOnce({ data: { Data: { id: 2 } } })
         .mockResolvedValueOnce({ data: { id: 1 } });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 2 });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 1 });
+      expect(await service.enviar('post', crud(), 'ruta', {})).toEqual({
+        id: 2,
+      });
+      expect(await service.enviar('post', crud(), 'ruta', {})).toEqual({
+        id: 1,
+      });
     });
 
     it('la dependencia es null si no hay dependencias o ninguna coincide', async () => {

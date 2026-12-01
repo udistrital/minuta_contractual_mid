@@ -39,6 +39,8 @@ const estandar = (Data: any) => ({
 
 function errorHttp(status: number, mensaje: string) {
   const error: any = new Error(`Request failed with status code ${status}`);
+  // Como un error de axios, para que la capa de servicios conserve el status
+  error.isAxiosError = true;
   error.response = {
     status,
     data: { Success: false, Status: status, Message: mensaje },
@@ -106,9 +108,12 @@ export class ServiciosMock {
     );
     if (!servicio) throw errorHttp(404, `URL fuera del mock: ${url}`);
     const [ruta, query] = url.substring(this.bases[servicio].length).split('?');
+    const partes = ruta.split('/').filter(Boolean);
+    // La capa de servicios agrega la versión (v1) cuando la variable no la trae
+    if (/^v\d+$/i.test(partes[0] ?? '')) partes.shift();
     return {
       servicio,
-      partes: ruta.split('/').filter(Boolean),
+      partes,
       query: new URLSearchParams(query ?? ''),
     };
   }
