@@ -82,8 +82,8 @@ describe('MinutaService', () => {
           ciudad_expedicion_documento: 'Tunja',
         },
       },
-      // La variable no trae /v1: la capa de servicios lo agrega
-      'http://ordenadores/v1/ordenadores/7': {
+      // ordenadores_supervisores_contratacion_mid va sin versión
+      'http://ordenadores/ordenadores/7': {
         nombre_ordenador: 'Ordenador del Gasto',
         documento: '79111222',
         nombre_ciudad: 'Bogotá D.C.',

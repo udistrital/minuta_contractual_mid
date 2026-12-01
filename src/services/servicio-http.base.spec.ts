@@ -112,16 +112,6 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
       ],
       [ParametrosCrudService, 'PARAMETROS_CRUD', 'http://crud.test'],
       [ParametrosCrudService, 'PARAMETROS_CRUD', 'http://crud.test/v1/'],
-      [
-        OrdenadorSupervisorMidService,
-        'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
-        'http://crud.test',
-      ],
-      [
-        OrdenadorSupervisorMidService,
-        'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
-        'http://crud.test/v1/',
-      ],
     ] as const)(
       '%p con %s=%p consulta /v1/recurso',
       async (Servicio, variable, base) => {
@@ -164,6 +154,16 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
       [
         ClausulasParagrafosCrudService,
         'CLAUSULAS_PARAGRAFOS_CRUD',
+        'http://mid.test/',
+      ],
+      [
+        OrdenadorSupervisorMidService,
+        'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
+        'http://mid.test',
+      ],
+      [
+        OrdenadorSupervisorMidService,
+        'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
         'http://mid.test/',
       ],
     ] as const)(
