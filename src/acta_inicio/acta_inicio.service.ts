@@ -1,5 +1,4 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { camposPlantilla, plantillas, estiloEncabezadoPdf } from './conf';
 import { environment } from 'src/environments/environment';
 import { validarRespuesta } from '../services/respuesta-servicio';
@@ -30,21 +29,14 @@ type ServicioEscritura = Pick<GestionContractualCrudService, 'post' | 'put'>;
 
 @Injectable()
 export class ActaInicioService {
-    private readonly gestionContractualCrud: GestionContractualCrudService;
-    private readonly gestionContractualMid: GestionContractualMidService;
-    private readonly parametrosCrud: ParametrosCrudService;
-    private readonly proveedoresMid: ProveedoresMidService;
-    private readonly ordenadorSupervisorMid: OrdenadorSupervisorMidService;
-    private readonly plantillasMid: PlantillasMidService;
-
-    constructor(private configService: ConfigService) {
-        this.gestionContractualCrud = new GestionContractualCrudService(this.configService);
-        this.gestionContractualMid = new GestionContractualMidService(this.configService);
-        this.parametrosCrud = new ParametrosCrudService(this.configService);
-        this.proveedoresMid = new ProveedoresMidService(this.configService);
-        this.ordenadorSupervisorMid = new OrdenadorSupervisorMidService(this.configService);
-        this.plantillasMid = new PlantillasMidService(this.configService);
-    }
+    constructor(
+        private readonly gestionContractualCrud: GestionContractualCrudService,
+        private readonly gestionContractualMid: GestionContractualMidService,
+        private readonly parametrosCrud: ParametrosCrudService,
+        private readonly proveedoresMid: ProveedoresMidService,
+        private readonly ordenadorSupervisorMid: OrdenadorSupervisorMidService,
+        private readonly plantillasMid: PlantillasMidService,
+    ) { }
 
     // Vista previa del acta de inicio (PDF en base64), sin guardar
     async obtenerMinuta(idContrato: number, entrada: DatosActaInicioDto = {}) {

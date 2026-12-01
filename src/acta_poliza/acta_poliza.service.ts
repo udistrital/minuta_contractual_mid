@@ -1,5 +1,4 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { plantillas } from './conf';
 import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
 import { RespuestaServicio } from '../services/servicio-http.base';
@@ -38,23 +37,13 @@ export class ActaPolizaService {
     4: 'Aseguradora Solidaria de Colombia',
   };
 
-  private readonly gestionContractualCrud: GestionContractualCrudService;
-  private readonly gestionContractualMid: GestionContractualMidService;
-  private readonly parametrosCrud: ParametrosCrudService;
-  private readonly proveedoresMid: ProveedoresMidService;
-  private readonly plantillasMid: PlantillasMidService;
-
-  constructor(private configService: ConfigService) {
-    this.gestionContractualCrud = new GestionContractualCrudService(
-      this.configService,
-    );
-    this.gestionContractualMid = new GestionContractualMidService(
-      this.configService,
-    );
-    this.parametrosCrud = new ParametrosCrudService(this.configService);
-    this.proveedoresMid = new ProveedoresMidService(this.configService);
-    this.plantillasMid = new PlantillasMidService(this.configService);
-  }
+  constructor(
+    private readonly gestionContractualCrud: GestionContractualCrudService,
+    private readonly gestionContractualMid: GestionContractualMidService,
+    private readonly parametrosCrud: ParametrosCrudService,
+    private readonly proveedoresMid: ProveedoresMidService,
+    private readonly plantillasMid: PlantillasMidService,
+  ) {}
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
   // lanza ServicioNoDisponibleError si el servicio falla, para no confundir

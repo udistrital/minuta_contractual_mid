@@ -6,6 +6,7 @@ import {
   MARCADOR_FALTANTE,
   MinutaService,
 } from './minuta.service';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 // Datos ficticios. Las URL replican la forma de las variables de entorno:
 // terminan en "/" y la del CRUD incluye v1/.
@@ -150,6 +151,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MinutaService,
+        ...SERVICIOS_EXTERNOS,
         { provide: ConfigService, useValue: { get: (k: string) => config[k] } },
       ],
     }).compile();

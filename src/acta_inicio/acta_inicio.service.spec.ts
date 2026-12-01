@@ -6,6 +6,7 @@ import { environment } from 'src/environments/environment';
 import { ServiciosMock, SERVICIOS_MOCK } from './mock/servicios-mock';
 import { ESCENARIOS_MOCK } from './mock/datos-mock';
 import { PLANTILLAS_ACTA } from './mock/plantillas-mock';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 // URL de ejemplo para los servicios simulados, así la prueba no depende del .env
 SERVICIOS_MOCK.forEach(
@@ -50,7 +51,7 @@ describe('ActaInicioService', () => {
     serviciosMock.reiniciar();
     const module: TestingModule = await Test.createTestingModule({
       imports: [ConfigModule.forRoot({ envFilePath: '.env' })],
-      providers: [ActaInicioService],
+      providers: [ActaInicioService, ...SERVICIOS_EXTERNOS],
     }).compile();
 
     service = module.get<ActaInicioService>(ActaInicioService);
