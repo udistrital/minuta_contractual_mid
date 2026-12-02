@@ -23,7 +23,21 @@ ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
 ```
 Nota: En caso de no asignar el puerto en las variables de entorno, se asignará el puerto por defecto.
-Nota: Las peticiones a estos servicios están centralizadas en `src/services`. La URL se arma con el host de la variable y el endpoint mediante `src/utils/url.utils.ts`: la barra final es opcional y los servicios versionados (`GESTION_CONTRACTUAL_CRUD`, `PARAMETROS_CRUD` y `PLANTILLAS_MID`) reciben `/v1` si el host no lo trae, sin duplicarlo. `GESTION_CONTRACTUAL_MID`, `CLAUSULAS_PARAGRAFOS_CRUD`, `PROVEEDORES_MID` y `ORDENADORES_SUPERVISORES_CONTRATACION_MID` se usan sin versión (si la variable ya trae una, se respeta). Cada servicio es una clase en `src/services` que extiende `ServicioHttpBase` y define su variable y su versión; todas responden `{ status, data, error }`.
+Nota: Las peticiones a estos servicios están centralizadas en `src/services`. Cada servicio es una clase que extiende `ServicioHttpBase` y define su variable y su versión; todas responden `{ status, data, error }`. La URL se arma con la variable y el endpoint mediante `src/utils/url.utils.ts`, con una sola `/` entre las partes.
+
+**Despliegue:** cada variable trae la URL del servicio, por ejemplo `https://<host>/gestion_contractual_crud`. La versión la agrega el código. Recomendado: dejar las variables sin versión ni `/` final. Si una variable todavía trae la versión (`/v1`, `/v1/` o `/V1`), no se duplica; si trae una versión distinta de la que requiere el servicio, se usa tal cual y se registra un aviso en el log. Si una variable no está definida o no es una URL `http`/`https`, la petición no se hace y el servicio responde que no está configurado.
+
+| Variable | API | Versión que agrega el código |
+| --- | --- | --- |
+| `GESTION_CONTRACTUAL_CRUD` | gestion_contractual_crud | `v1` |
+| `PARAMETROS_CRUD` | parametros_crud | `v1` |
+| `PLANTILLAS_MID` | plantillas_mid | `v1` |
+| `GESTION_CONTRACTUAL_MID` | gestion_contractual_mid | ninguna |
+| `PROVEEDORES_MID` | proveedores_mid | ninguna |
+| `ORDENADORES_SUPERVISORES_CONTRATACION_MID` | ordenadores_supervisores_contratacion_mid | ninguna |
+| `CLAUSULAS_PARAGRAFOS_CRUD` | clausulas_paragrafos_crud | ninguna |
+
+Las versiones salen del Swagger de cada API: `basePath: /v1` en las de Beego; las de NestJS exponen sus rutas en la raíz. Los servicios sin versión usan la variable tal cual (si trae una versión, se respeta).
 
 ### Minuta
 
