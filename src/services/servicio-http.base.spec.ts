@@ -26,8 +26,9 @@ const configCon = (valores: Record<string, string | undefined>) =>
 const sinEspera = <T>(servicio: T): T =>
   Object.assign(servicio, { esperaReintentoMs: 0 });
 
-// Respuesta simulada: status y cuerpo, o 'sin-respuesta' para un fallo de red.
-type Simulada = { status: number; data?: any } | 'sin-respuesta';
+// Respuesta simulada: status y cuerpo, 'sin-respuesta' para un fallo de red o
+// 'timeout' cuando vence el tiempo de espera.
+type Simulada = { status: number; data?: any } | 'sin-respuesta' | 'timeout';
 
 interface Peticion {
   metodo: string;
@@ -57,6 +58,14 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
     const simulada = respuestas.shift() ?? { status: 200, data: {} };
     if (simulada === 'sin-respuesta') {
       throw new AxiosError('connect ECONNREFUSED', 'ECONNREFUSED', config, {});
+    }
+    if (simulada === 'timeout') {
+      throw new AxiosError(
+        'timeout of 5000ms exceeded',
+        AxiosError.ECONNABORTED,
+        config,
+        {},
+      );
     }
     const respuesta: AxiosResponse = {
       status: simulada.status,
@@ -278,11 +287,21 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
       expect(() => validarRespuesta(respuesta)).toThrow(ErrorServicio);
     });
 
-    it('sin respuesta devuelve 500, data null y un mensaje que no expone el host', async () => {
+    it('sin respuesta devuelve 502, data null y un mensaje que no expone el host', async () => {
       responder('sin-respuesta');
 
       await expect(crud.get('contratos-generales')).resolves.toEqual({
-        status: 500,
+        status: 502,
+        data: null,
+        error: 'No fue posible conectar con el servicio de gestión contractual',
+      });
+    });
+
+    it('si vence el tiempo de espera devuelve 504, data null y el mensaje de conexión', async () => {
+      responder('timeout');
+
+      await expect(crud.get('contratos-generales')).resolves.toEqual({
+        status: 504,
         data: null,
         error: 'No fue posible conectar con el servicio de gestión contractual',
       });
@@ -356,7 +375,7 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
 
     it('sin respuesta del servicio, respondio es false', () => {
       expect(
-        new ErrorServicio({ status: 500, data: null, error: 'sin conexión' })
+        new ErrorServicio({ status: 502, data: null, error: 'sin conexión' })
           .respondio,
       ).toBe(false);
     });
