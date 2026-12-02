@@ -26,9 +26,13 @@ const configCon = (valores: Record<string, string | undefined>) =>
 const sinEspera = <T>(servicio: T): T =>
   Object.assign(servicio, { esperaReintentoMs: 0 });
 
-// Respuesta simulada: status y cuerpo, 'sin-respuesta' para un fallo de red o
-// 'timeout' cuando vence el tiempo de espera.
-type Simulada = { status: number; data?: any } | 'sin-respuesta' | 'timeout';
+// Respuesta simulada: status y cuerpo, 'sin-respuesta' para un fallo de red,
+// 'timeout' cuando vence el tiempo de espera o 'cancelada' si se cancela.
+type Simulada =
+  | { status: number; data?: any }
+  | 'sin-respuesta'
+  | 'timeout'
+  | 'cancelada';
 
 interface Peticion {
   metodo: string;
@@ -58,6 +62,9 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
     const simulada = respuestas.shift() ?? { status: 200, data: {} };
     if (simulada === 'sin-respuesta') {
       throw new AxiosError('connect ECONNREFUSED', 'ECONNREFUSED', config, {});
+    }
+    if (simulada === 'cancelada') {
+      throw new AxiosError('canceled', AxiosError.ERR_CANCELED, config);
     }
     if (simulada === 'timeout') {
       throw new AxiosError(
@@ -323,6 +330,30 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
 
       expect(respuesta.status).toBe(500);
       expect(respuesta.data).toEqual({ Status: '500' });
+      expect(peticiones).toHaveLength(1);
+    });
+
+    it('con reintentos no repite un POST ante un 5xx', async () => {
+      responder({ status: 503, data: {} }, { status: 200, data: {} });
+
+      const respuesta = await crud.post(
+        'estados-contrato',
+        {},
+        { reintentos: true },
+      );
+
+      expect(respuesta.status).toBe(503);
+      expect(peticiones).toHaveLength(1);
+    });
+
+    it('con reintentos no repite una petición cancelada', async () => {
+      responder('cancelada', { status: 200, data: {} });
+
+      const respuesta = await crud.get('contratos-generales', {
+        reintentos: true,
+      });
+
+      expect(respuesta.status).toBe(502);
       expect(peticiones).toHaveLength(1);
     });
   });
