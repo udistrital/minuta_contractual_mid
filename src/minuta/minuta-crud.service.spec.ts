@@ -6,6 +6,7 @@ import {
   MARCADOR_FALTANTE,
   MinutaService,
 } from './minuta.service';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 // Datos ficticios. Las URL replican la forma de las variables de entorno:
 // terminan en "/" y la del CRUD incluye v1/.
@@ -39,14 +40,21 @@ const URL = {
 const ok = (Data: any) => ({
   data: { Success: true, Status: 200, Message: 'Request successful', Data },
 });
+// Errores con la forma de los de axios (isAxiosError), como los recibe la
+// capa de servicios
 const noEncontrado = () =>
   Object.assign(new Error('Request failed with status code 404'), {
+    isAxiosError: true,
     response: { status: 404, data: { Success: false, Status: '404' } },
   });
 const caido = () =>
-  Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+  Object.assign(new Error('connect ECONNREFUSED'), {
+    isAxiosError: true,
+    code: 'ECONNREFUSED',
+  });
 const error500 = () =>
   Object.assign(new Error('Request failed with status code 500'), {
+    isAxiosError: true,
     response: { status: 500, data: { Success: false, Status: 500 } },
   });
 
@@ -143,6 +151,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MinutaService,
+        ...SERVICIOS_EXTERNOS,
         { provide: ConfigService, useValue: { get: (k: string) => config[k] } },
       ],
     }).compile();
@@ -159,6 +168,15 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     post = jest
       .spyOn(axios, 'post')
       .mockImplementation(responder(() => rutasPost) as any);
+    // La capa de servicios hace cada petición con axios.request; se pasa al
+    // método simulado como (url, config) o (url, body, config).
+    jest
+      .spyOn(axios, 'request')
+      .mockImplementation(({ method, url, data, ...config }: any) =>
+        method === 'post' || method === 'put'
+          ? (axios as any)[method](url, data, config)
+          : (axios as any)[method](url, config),
+      );
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -205,10 +223,14 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
           perfil_profesional: true,
         }),
       );
-      expect(post).toHaveBeenCalledWith(URL.html, {
-        plantilla_id: '678af37d58bf2385b5ccd4ee',
-        data: datosRenderizados(),
-      });
+      expect(post).toHaveBeenCalledWith(
+        URL.html,
+        {
+          plantilla_id: '678af37d58bf2385b5ccd4ee',
+          data: datosRenderizados(),
+        },
+        expect.anything(),
+      );
     });
 
     it('usa el marcador cuando el contrato todavía no tiene número', async () => {
@@ -228,8 +250,11 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     it('trae las cláusulas del contrato solicitado, no las de otro', async () => {
       await service.obtenerMinuta(1);
 
-      expect(get).toHaveBeenCalledWith(URL.clausulas(1));
-      expect(get).not.toHaveBeenCalledWith(URL.clausulas(9512));
+      expect(get).toHaveBeenCalledWith(URL.clausulas(1), expect.anything());
+      expect(get).not.toHaveBeenCalledWith(
+        URL.clausulas(9512),
+        expect.anything(),
+      );
       expect(datosRenderizados().clausulas).toEqual([
         { nombre: 'Cláusula del contrato 1', paragrafos: [] },
       ]);
@@ -400,7 +425,10 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
       });
       expect(r).not.toHaveProperty('Data');
       expect(post).not.toHaveBeenCalled();
-      expect(get).not.toHaveBeenCalledWith(URL.ordenadorArgo(55));
+      expect(get).not.toHaveBeenCalledWith(
+        URL.ordenadorArgo(55),
+        expect.anything(),
+      );
     });
 
     it('ordenador no encontrado en ordenador_supervisor_mid', async () => {

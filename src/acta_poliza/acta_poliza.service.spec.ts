@@ -4,6 +4,7 @@ import { HttpStatus } from '@nestjs/common';
 import axios from 'axios';
 import { ActaPolizaService } from './acta_poliza.service';
 import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -86,9 +87,18 @@ describe('ActaPolizaService', () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    // La capa de servicios hace cada petición con axios.request; se pasa al
+    // mock del método como (url, config) o (url, body, config).
+    mockedAxios.request.mockImplementation(
+      ({ method, url, data, ...config }: any) =>
+        method === 'post' || method === 'put'
+          ? mockedAxios[method](url, data, config)
+          : mockedAxios[method](url, config),
+    );
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ActaPolizaService,
+        ...SERVICIOS_EXTERNOS,
         {
           provide: ConfigService,
           useValue: { get: (k: string) => `http://${k}/` },

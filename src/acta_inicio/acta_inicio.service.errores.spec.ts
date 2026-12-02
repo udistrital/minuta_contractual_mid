@@ -1,6 +1,8 @@
+import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { ActaInicioService } from './acta_inicio.service';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 import { environment } from 'src/environments/environment';
 
 // Respuestas con error de los servicios externos y ramas que el flujo
@@ -13,18 +15,38 @@ describe('ActaInicioService: errores y casos límite', () => {
   });
   const ROL = 'ABOGADO_CONTRATACION_RECTOR';
 
-  beforeEach(() => {
-    service = new ActaInicioService(
-      new ConfigService({
-        GESTION_CONTRACTUAL_CRUD: 'http://crud/',
-        GESTION_CONTRACTUAL_MID: 'http://mid/',
-        PROVEEDORES_MID: 'http://proveedores/',
-        ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
-        PLANTILLAS_MID: 'http://plantillas/',
-        PARAMETROS_CRUD: 'http://parametros/',
-      }),
-    );
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ActaInicioService,
+        ...SERVICIOS_EXTERNOS,
+        {
+          provide: ConfigService,
+          useValue: new ConfigService({
+            GESTION_CONTRACTUAL_CRUD: 'http://crud/',
+            GESTION_CONTRACTUAL_MID: 'http://mid/',
+            PROVEEDORES_MID: 'http://proveedores/',
+            ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
+            PLANTILLAS_MID: 'http://plantillas/',
+            PARAMETROS_CRUD: 'http://parametros/',
+          }),
+        },
+      ],
+    }).compile();
+    service = module.get<ActaInicioService>(ActaInicioService);
+    // La capa de servicios hace cada petición con axios.request; se pasa al
+    // método simulado como (url, config) o (url, body, config).
+    jest
+      .spyOn(axios, 'request')
+      .mockImplementation(({ method, url, data, ...config }: any) =>
+        method === 'post' || method === 'put'
+          ? (axios as any)[method](url, data, config)
+          : (axios as any)[method](url, config),
+      );
   });
+
+  // Servicio del CRUD con el que se llaman consultar y enviar
+  const crud = () => (service as any).gestionContractualCrud;
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -40,10 +62,7 @@ describe('ActaInicioService: errores y casos límite', () => {
         () => service.obtenerContratoGeneralCrud(1),
       ],
       ['obtenerContratoGeneralMid', () => service.obtenerContratoGeneralMid(1)],
-      [
-        'consultar',
-        () => service.consultar('GESTION_CONTRACTUAL_CRUD', 'ruta'),
-      ],
+      ['consultar', () => service.consultar(crud(), 'ruta')],
     ];
 
     it.each(consultas)(
@@ -97,9 +116,7 @@ describe('ActaInicioService: errores y casos límite', () => {
       post.mockRejectedValue(new Error('sin conexión'));
       expect(await service.renderizarHTML('plantilla', {})).toBeNull();
       expect(await service.renderizarPDF({}, '<html></html>')).toBeNull();
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toBeNull();
+      expect(await service.enviar('post', crud(), 'ruta', {})).toBeNull();
     });
 
     it('ajusta el ancho del encabezado de la plantilla antes de pedir el PDF', async () => {
@@ -133,12 +150,12 @@ describe('ActaInicioService: errores y casos límite', () => {
         .spyOn(axios, 'post')
         .mockResolvedValueOnce({ data: { Data: { id: 2 } } })
         .mockResolvedValueOnce({ data: { id: 1 } });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 2 });
-      expect(
-        await service.enviar('post', 'GESTION_CONTRACTUAL_CRUD', 'ruta', {}),
-      ).toEqual({ id: 1 });
+      expect(await service.enviar('post', crud(), 'ruta', {})).toEqual({
+        id: 2,
+      });
+      expect(await service.enviar('post', crud(), 'ruta', {})).toEqual({
+        id: 1,
+      });
     });
 
     it('la dependencia es null si no hay dependencias o ninguna coincide', async () => {

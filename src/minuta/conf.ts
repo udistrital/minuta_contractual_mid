@@ -31,8 +31,8 @@ export const plantillas: any = {
   },
 };
 
-// Recursos del CRUD de gestión contractual. El prefijo v1/ va en la variable
-// GESTION_CONTRACTUAL_CRUD, que termina en "/".
+// Recursos del CRUD de gestión contractual. El prefijo v1 lo agrega la capa de
+// servicios (src/services).
 export const RECURSOS_CRUD = {
   ordenador: 'ordenadores',
   especificacionTecnica: 'especificaciones-tecnicas',

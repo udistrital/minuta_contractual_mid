@@ -2,11 +2,13 @@ import { Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { ActaInicioService } from '../acta_inicio.service';
+import { ServiciosModule } from '../../services/servicios.module';
 import { ActaInicioMockController } from './acta_inicio_mock.controller';
 import { SERVICIOS_MOCK, ServiciosMock } from './servicios-mock';
 
 // Solo se registra con ACTA_INICIO_MOCK=true (ver app.module.ts)
 @Module({
+  imports: [ServiciosModule],
   controllers: [ActaInicioMockController],
   providers: [
     ActaInicioService,

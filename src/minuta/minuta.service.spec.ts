@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { MARCADOR_FALTANTE, MinutaService } from './minuta.service';
 import { environment } from 'src/environments/environment';
+import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 // Pruebas generales del servicio de la minuta con el CRUD Beego. Las de cada
 // consulta, los datos obligatorios (422) y los servicios caídos (502) están en
@@ -12,7 +13,7 @@ describe('MinutaService', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [MinutaService, ConfigService],
+      providers: [MinutaService, ...SERVICIOS_EXTERNOS, ConfigService],
     }).compile();
 
     service = module.get<MinutaService>(MinutaService);
@@ -81,6 +82,7 @@ describe('MinutaService', () => {
           ciudad_expedicion_documento: 'Tunja',
         },
       },
+      // ordenadores_supervisores_contratacion_mid va sin versión
       'http://ordenadores/ordenadores/7': {
         nombre_ordenador: 'Ordenador del Gasto',
         documento: '79111222',
@@ -91,18 +93,35 @@ describe('MinutaService', () => {
       'http://clausulas/contratos/1': [{ nombre: 'Cláusula primera' }],
     });
 
-    beforeEach(() => {
-      service = new MinutaService(
-        new ConfigService({
-          GESTION_CONTRACTUAL_MID: 'http://mid/',
-          GESTION_CONTRACTUAL_CRUD: 'http://crud/v1/',
-          PARAMETROS_CRUD: 'http://parametros/v1/',
-          PROVEEDORES_MID: 'http://proveedores/',
-          ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
-          CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas/',
-          PLANTILLAS_MID: 'http://plantillas/',
-        }),
-      );
+    beforeEach(async () => {
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          MinutaService,
+          ...SERVICIOS_EXTERNOS,
+          {
+            provide: ConfigService,
+            useValue: new ConfigService({
+              GESTION_CONTRACTUAL_MID: 'http://mid/',
+              GESTION_CONTRACTUAL_CRUD: 'http://crud/v1/',
+              PARAMETROS_CRUD: 'http://parametros/v1/',
+              PROVEEDORES_MID: 'http://proveedores/',
+              ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/',
+              CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas/',
+              PLANTILLAS_MID: 'http://plantillas/',
+            }),
+          },
+        ],
+      }).compile();
+      service = module.get<MinutaService>(MinutaService);
+      // La capa de servicios hace cada petición con axios.request; se pasa al
+      // método simulado como (url, config) o (url, body, config).
+      jest
+        .spyOn(axios, 'request')
+        .mockImplementation(({ method, url, data, ...config }: any) =>
+          method === 'post' || method === 'put'
+            ? (axios as any)[method](url, data, config)
+            : (axios as any)[method](url, config),
+        );
     });
 
     afterEach(() => jest.restoreAllMocks());

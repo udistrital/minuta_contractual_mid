@@ -249,6 +249,24 @@ describe('Rutas de actas con contrato_id (servicios simulados)', () => {
 // Generación real del acta con los servicios externos simulados por el adaptador
 // de axios del modo mock: mismo cuerpo y mismas llamadas salientes que antes.
 describe('Generación del acta de inicio con dependencias simuladas', () => {
+  // Llamadas salientes al generar el acta del contrato 9001, en orden alfabético
+  const LLAMADAS_9001 = [
+    'get http://gestion_contractual_crud/v1/actas-inicio',
+    'get http://gestion_contractual_crud/v1/contratistas/contrato/9001',
+    'get http://gestion_contractual_crud/v1/disponibilidad_presupuestal/contrato/9001',
+    'get http://gestion_contractual_crud/v1/estados-contrato/contrato/9001/actual',
+    'get http://gestion_contractual_crud/v1/lugares-ejecucion/contrato/9001',
+    'get http://gestion_contractual_mid/contratos-generales/9001?ids=true',
+    'get http://gestion_contractual_mid/polizas?query=%7B%22contrato_general_id%22%3A9001%2C%22activo%22%3Atrue%7D&limit=0',
+    'get http://gestion_contractual_mid/supervisores/contrato/9001',
+    'get http://parametros_crud/v1/parametro/211',
+    'get http://proveedores_mid/contratistas?id=1032456789',
+    'get http://proveedores_mid/contratistas?id=79845123',
+    'post http://gestion_contractual_crud/v1/actas-inicio',
+    'post http://gestion_contractual_crud/v1/estados-contrato',
+    'post http://plantillas_mid/v1/plantilla/renderizar-html',
+    'post http://plantillas_mid/v1/plantilla/renderizar-pdf',
+  ];
   let app: INestApplication;
   let llamadas: [string, string, any][];
   const adaptadorOriginal = axios.defaults.adapter;
@@ -309,29 +327,43 @@ describe('Generación del acta de inicio con dependencias simuladas', () => {
       'estado',
       'pdf',
     ]);
-    expect(llamadas.map(([metodo, url]) => `${metodo} ${url}`).sort()).toEqual([
-      'get http://gestion_contractual_crud/actas-inicio',
-      'get http://gestion_contractual_crud/contratistas/contrato/9001',
-      'get http://gestion_contractual_crud/disponibilidad_presupuestal/contrato/9001',
-      'get http://gestion_contractual_crud/estados-contrato/contrato/9001/actual',
-      'get http://gestion_contractual_crud/lugares-ejecucion/contrato/9001',
-      'get http://gestion_contractual_mid/contratos-generales/9001?ids=true',
-      'get http://gestion_contractual_mid/polizas?query=%7B%22contrato_general_id%22%3A9001%2C%22activo%22%3Atrue%7D&limit=0',
-      'get http://gestion_contractual_mid/supervisores/contrato/9001',
-      'get http://parametros_crud/parametro/211',
-      'get http://proveedores_mid/contratistas?id=1032456789',
-      'get http://proveedores_mid/contratistas?id=79845123',
-      'post http://gestion_contractual_crud/actas-inicio',
-      'post http://gestion_contractual_crud/estados-contrato',
-      'post http://plantillas_mid/plantilla/renderizar-html',
-      'post http://plantillas_mid/plantilla/renderizar-pdf',
-    ]);
+    // Las variables de esta prueba no traen versión: la capa de servicios
+    // agrega /v1 al CRUD, a Parámetros y a Plantillas; los demás MID van sin
+    // versión.
+    expect(llamadas.map(([metodo, url]) => `${metodo} ${url}`).sort()).toEqual(
+      LLAMADAS_9001,
+    );
     const escrituras = llamadas.filter(([, url]) =>
       url.startsWith('http://gestion_contractual_crud/'),
     );
     escrituras
       .filter(([metodo]) => metodo === 'post')
       .forEach(([, , cuerpo]) => expect(cuerpo.contrato_general_id).toBe(9001));
+  });
+
+  it('201: con /v1 ya en las variables del CRUD, Parámetros y Plantillas las llamadas son las mismas', async () => {
+    const sinVersion = {
+      GESTION_CONTRACTUAL_CRUD: process.env.GESTION_CONTRACTUAL_CRUD,
+      PARAMETROS_CRUD: process.env.PARAMETROS_CRUD,
+      PLANTILLAS_MID: process.env.PLANTILLAS_MID,
+    };
+    process.env.GESTION_CONTRACTUAL_CRUD =
+      'http://gestion_contractual_crud/v1/';
+    process.env.PARAMETROS_CRUD = 'http://parametros_crud/v1';
+    process.env.PLANTILLAS_MID = 'http://plantillas_mid/v1/';
+    try {
+      await request(app.getHttpServer())
+        .post('/acta-inicio/contratos/9001')
+        .send({ ...ESCENARIOS_MOCK[9001].datosFormulario, ...usuario })
+        .expect(201);
+    } finally {
+      Object.assign(process.env, sinVersion);
+    }
+
+    // Sin /v1/v1 ni barras dobles
+    expect(llamadas.map(([metodo, url]) => `${metodo} ${url}`).sort()).toEqual(
+      LLAMADAS_9001,
+    );
   });
 
   it.each(['texto', 'abc'])(
