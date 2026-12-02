@@ -226,16 +226,10 @@ export abstract class ServicioHttpBase {
           : causa instanceof Error
             ? causa.name
             : 'desconocido';
-    const mensaje =
+    this.logger.error(
       `servicio=${this.configuracion.nombre} metodo=${metodo.toUpperCase()} ` +
-      `etapa=${etapa} host=${host} puerto=${puerto} status=${status} causa=${detalle}`;
-    // Un 404 es un aviso: los consumidores lo tratan como "no existe". Los demás
-    // rechazos (400, 401, 403…), los 5xx y los fallos sin respuesta son errores.
-    if (status === HttpStatus.NOT_FOUND) {
-      this.logger.warn(mensaje);
-    } else {
-      this.logger.error(mensaje);
-    }
+        `etapa=${etapa} host=${host} puerto=${puerto} status=${status} causa=${detalle}`,
+    );
   }
 
   private hostPuerto(url: string): { host: string; puerto: string } {
