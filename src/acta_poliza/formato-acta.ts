@@ -1,0 +1,123 @@
+// Formatos de los datos del acta de aprobación de póliza (GC-PR-013-FR-044).
+// Están reunidos aquí para cambiarlos en un solo lugar cuando el analista
+// confirme el formato definitivo.
+
+// Unidad de la suficiencia del amparo según tipo_valor_amparo_id. El MF guarda
+// 1 (SMLV) y 2 (porcentaje); Parámetros tiene el tipo 131 (6708 SMLV y 6709
+// Porcentaje). Cualquier otro valor se trata como dato faltante.
+export const UNIDADES_SUFICIENCIA: Record<number, string> = {
+  1: 'SMLV',
+  2: 'Porcentaje',
+  6708: 'SMLV',
+  6709: 'Porcentaje',
+};
+
+// Unidad del plazo de ejecución (Nombre del parámetro) en singular y plural
+export const UNIDADES_PLAZO: Record<string, [string, string]> = {
+  SEGUNDOS: ['segundo', 'segundos'],
+  MINUTOS: ['minuto', 'minutos'],
+  HORAS: ['hora', 'horas'],
+  DIAS: ['día', 'días'],
+  SEMANAS: ['semana', 'semanas'],
+  MESES: ['mes', 'meses'],
+  AÑOS: ['año', 'años'],
+};
+
+// La columna "VALOR ASEGURADO ($)" del formato ya trae el símbolo, así que el
+// valor del amparo va sin él. El valor del contrato sí lo lleva.
+export const SIMBOLO_EN_VALOR_ASEGURADO = false;
+
+const ZONA = 'UTC'; // las fechas llegan sin hora (YYYY-MM-DD); en UTC no se corre el día
+
+// Fecha válida o null (acepta YYYY-MM-DD o ISO con hora)
+export function aFecha(valor: unknown): Date | null {
+  if (valor === null || valor === undefined || valor === '') return null;
+  const fecha = new Date(valor as string);
+  return isNaN(fecha.getTime()) ? null : fecha;
+}
+
+// dd/mm/aaaa
+export function formatearFecha(valor: unknown): string | null {
+  const fecha = aFecha(valor);
+  if (!fecha) return null;
+  const dd = String(fecha.getUTCDate()).padStart(2, '0');
+  const mm = String(fecha.getUTCMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}/${fecha.getUTCFullYear()}`;
+}
+
+// Nombre del mes en minúscula (diciembre)
+export function nombreMes(fecha: Date): string {
+  return fecha.toLocaleString('es-CO', { month: 'long', timeZone: ZONA });
+}
+
+// Día, mes (nombre) y año de una fecha, para las columnas de vigencia
+export function desglosarFecha(valor: unknown) {
+  const fecha = aFecha(valor);
+  if (!fecha) return null;
+  return {
+    dia: fecha.getUTCDate(),
+    mes: nombreMes(fecha),
+    anio: fecha.getUTCFullYear(),
+  };
+}
+
+// "30 días", "1 mes", "6 meses". Unidad desconocida: su nombre en minúscula
+export function formatearPlazo(plazo: number, unidad: string): string {
+  const formas = UNIDADES_PLAZO[unidad.toUpperCase()];
+  if (!formas) return `${plazo} ${unidad.toLowerCase()}`;
+  return `${plazo} ${Number(plazo) === 1 ? formas[0] : formas[1]}`;
+}
+
+// Pesos colombianos: "$ 11.000.000" o, sin símbolo, "11.000.000"; hasta 2 decimales
+export function formatearPesos(valor: number, conSimbolo = true): string {
+  const numero = new Intl.NumberFormat('es-CO', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(valor);
+  return conSimbolo ? `$ ${numero}` : numero;
+}
+
+// Número sin ceros decimales sobrantes (10.0000000 -> 10; 5.5 -> 5,5)
+export function formatearNumero(valor: number): string {
+  return valor.toLocaleString('es-CO', { maximumFractionDigits: 7 });
+}
+
+// Día del mes (1-31) en letras, como se escribe antes de "días":
+// "un", "veintiún" y "treinta y un" (a los veintiún días)
+const UNIDADES = [
+  'cero',
+  'un',
+  'dos',
+  'tres',
+  'cuatro',
+  'cinco',
+  'seis',
+  'siete',
+  'ocho',
+  'nueve',
+  'diez',
+  'once',
+  'doce',
+  'trece',
+  'catorce',
+  'quince',
+  'dieciséis',
+  'diecisiete',
+  'dieciocho',
+  'diecinueve',
+  'veinte',
+  'veintiún',
+  'veintidós',
+  'veintitrés',
+  'veinticuatro',
+  'veinticinco',
+  'veintiséis',
+  'veintisiete',
+  'veintiocho',
+  'veintinueve',
+  'treinta',
+  'treinta y un',
+];
+export function diaEnLetras(dia: number): string {
+  return UNIDADES[dia] ?? String(dia);
+}
