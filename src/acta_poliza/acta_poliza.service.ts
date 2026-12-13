@@ -1,16 +1,16 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
 import { plantillas } from './conf';
 import {
+  FIRMA_SIN_APROBACION_EN_BLANCO,
   SIMBOLO_EN_VALOR_ASEGURADO,
   UNIDADES_SUFICIENCIA,
   aFecha,
   desglosarFecha,
-  diaEnLetras,
+  fechaFirma,
   formatearFecha,
   formatearNumero,
   formatearPesos,
   formatearPlazo,
-  nombreMes,
 } from './formato-acta';
 import { RespuestaServicio } from '../services/servicio-http.base';
 import {
@@ -229,10 +229,6 @@ export class ActaPolizaService {
       unidadEjecucion,
     } = data;
 
-    // Fecha de la firma: la de aprobación de la póliza
-    const fechaActa = aFecha(poliza.fecha_aprobacion) as Date;
-    const dia = fechaActa.getUTCDate();
-
     return {
       numero_contrato: contrato.numero_contrato,
       fecha_suscripcion: formatearFecha(contrato.fecha_suscripcion),
@@ -265,10 +261,8 @@ export class ActaPolizaService {
           fecha_final_anio: fin.anio,
         };
       }),
-      dias: diaEnLetras(dia),
-      dia_numero: dia,
-      mes: nombreMes(fechaActa),
-      year: fechaActa.getUTCFullYear(),
+      // Fecha de la firma: la de aprobación de la póliza, o en blanco si aún no la tiene
+      ...fechaFirma(poliza.fecha_aprobacion),
     };
   }
 
@@ -315,7 +309,7 @@ export class ActaPolizaService {
     if (!aFecha(poliza.fecha_expedicion)) {
       errores.push('sin fecha de expedición');
     }
-    if (!aFecha(poliza.fecha_aprobacion)) {
+    if (!FIRMA_SIN_APROBACION_EN_BLANCO && !aFecha(poliza.fecha_aprobacion)) {
       errores.push('sin fecha de aprobación de la póliza');
     }
     if (amparos.length === 0) errores.push('sin amparos vinculados');

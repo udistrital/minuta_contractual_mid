@@ -27,6 +27,21 @@ export const UNIDADES_PLAZO: Record<string, [string, string]> = {
 // valor del amparo va sin él. El valor del contrato sí lo lleva.
 export const SIMBOLO_EN_VALOR_ASEGURADO = false;
 
+// La fecha de la firma es la de aprobación de la póliza. Si la póliza aún no la
+// tiene, el acta se genera igual con la fecha en blanco para llenarla a mano
+// (nunca la del día). En false, la fecha de aprobación pasa a ser obligatoria
+// y el acta responde 400 sin ella.
+export const FIRMA_SIN_APROBACION_EN_BLANCO: boolean = true;
+
+// Partes de la fecha en blanco: la plantilla escribe
+// "a los ______ (____) días del mes de ____________ de ______."
+export const FECHA_FIRMA_EN_BLANCO = {
+  dias: '__________',
+  dia_numero: '____',
+  mes: '______________',
+  year: '________',
+};
+
 const ZONA = 'UTC'; // las fechas llegan sin hora (YYYY-MM-DD); en UTC no se corre el día
 
 // Fecha válida o null (acepta YYYY-MM-DD o ISO con hora)
@@ -120,4 +135,18 @@ const UNIDADES = [
 ];
 export function diaEnLetras(dia: number): string {
   return UNIDADES[dia] ?? String(dia);
+}
+
+// Variables de la fecha de la firma (dias, dia_numero, mes, year) a partir de
+// la fecha de aprobación de la póliza; sin fecha, la línea en blanco.
+export function fechaFirma(valor: unknown) {
+  const fecha = aFecha(valor);
+  if (!fecha) return { ...FECHA_FIRMA_EN_BLANCO };
+  const dia = fecha.getUTCDate();
+  return {
+    dias: diaEnLetras(dia),
+    dia_numero: dia,
+    mes: nombreMes(fecha),
+    year: fecha.getUTCFullYear(),
+  };
 }
