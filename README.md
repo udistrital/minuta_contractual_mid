@@ -90,13 +90,15 @@ Genera el acta de aprobación de póliza en PDF (base64) a partir de la plantill
 
 Respuestas (en `Status`): `200` PDF generado, `400` faltan datos obligatorios o son inconsistentes, `404` contrato, póliza, contratista o plantilla no encontrados, `502` un servicio del que depende no respondió.
 
-**Datos obligatorios** (acta y borrador). Si falta alguno no se genera el PDF y `Message` trae la lista completa, separada por `;` (por ejemplo, `Faltan datos o hay datos inconsistentes para el acta de aprobación de póliza: contrato sin número; sin fecha de aprobación de la póliza`):
+**Datos obligatorios** (acta y borrador). Si falta alguno no se genera el PDF y `Message` trae la lista completa, separada por `;` (por ejemplo, `Faltan datos o hay datos inconsistentes para el acta de aprobación de póliza: contrato sin número; amparo Amparo de Cumplimiento sin valor`):
 
 | Origen | Datos |
 | --- | --- |
 | Contrato | número, fecha de suscripción, objeto, valor (mayor que 0), plazo de ejecución y su unidad |
-| Póliza | número, aseguradora, vigencia válida, fecha de expedición y fecha de aprobación (es la fecha de la firma; no se usa la del día) |
+| Póliza | número, aseguradora, vigencia válida y fecha de expedición |
 | Cada amparo | tipo, unidad (`tipo_valor_amparo_id`), suficiencia, valor asegurado y vigencia válida |
+
+**Fecha de la firma:** es la fecha de aprobación de la póliza. Si la póliza aún no la tiene, el acta se genera igual con la fecha en blanco (`a los ______ (____) días del mes de ____ de ____`) para llenarla a mano; nunca se usa la fecha del día. Con `FIRMA_SIN_APROBACION_EN_BLANCO = false` en `formato-acta.ts`, la fecha de aprobación pasa a ser obligatoria.
 
 **Formatos** (en `src/acta_poliza/formato-acta.ts`, para cambiarlos en un solo lugar): fecha de suscripción `dd/mm/aaaa`; plazo `30 días` o `6 meses`; unidad `Porcentaje` o `SMLV` (`tipo_valor_amparo_id` 1 = SMLV y 2 = Porcentaje, como los guarda el MF, o 6708/6709 de Parámetros); valor del contrato `$ 11.000.000`; valor asegurado sin símbolo, porque la columna del formato ya dice "($)"; mes de las vigencias y de la firma con su nombre; día de la firma en letras (`cinco`, `veintiún`).
 
