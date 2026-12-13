@@ -27,12 +27,13 @@ describe('formato-acta', () => {
     expect(desglosarFecha(undefined)).toBeNull();
   });
 
-  it('plazo con la unidad en singular o plural', () => {
-    expect(formatearPlazo(30, 'DIAS')).toBe('30 días');
-    expect(formatearPlazo(1, 'MESES')).toBe('1 mes');
-    expect(formatearPlazo(6, 'MESES')).toBe('6 meses');
-    expect(formatearPlazo(2, 'AÑOS')).toBe('2 años');
-    expect(formatearPlazo(3, 'QUINCENAS')).toBe('3 quincenas');
+  it('plazo con la unidad del contrato, como "6 Mes(es)"', () => {
+    expect(formatearPlazo(180, 'DIAS')).toBe('180 Día(s)');
+    expect(formatearPlazo(6, 'MESES')).toBe('6 Mes(es)');
+    expect(formatearPlazo(1, 'MESES')).toBe('1 Mes(es)');
+    expect(formatearPlazo(2, 'AÑOS')).toBe('2 Año(s)');
+    expect(formatearPlazo(1.5, 'meses')).toBe('1,5 Mes(es)');
+    expect(formatearPlazo(3, 'QUINCENAS')).toBe('3 Quincenas');
   });
 
   it('pesos con y sin símbolo, con separador de miles y hasta 2 decimales', () => {

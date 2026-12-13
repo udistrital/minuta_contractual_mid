@@ -128,7 +128,7 @@ describe('ActaPolizaService', () => {
     const bodyHtml = mockedAxios.post.mock.calls[0][1] as any;
     expect(bodyHtml.data.entidad_aseguradora).toBe('Seguros del Estado');
     expect(bodyHtml.data.amparos).toHaveLength(1);
-    expect(bodyHtml.data.plazo_ejecucion).toBe('6 meses');
+    expect(bodyHtml.data.plazo_ejecucion).toBe('6 Mes(es)');
   });
 
   it('envía el número del contrato, no su id', async () => {
