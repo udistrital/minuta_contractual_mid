@@ -1,4 +1,6 @@
 import {
+  FECHA_FIRMA_EN_BLANCO,
+  fechaFirma,
   UNIDADES_SUFICIENCIA,
   desglosarFecha,
   diaEnLetras,
@@ -57,5 +59,16 @@ describe('formato-acta', () => {
     expect(UNIDADES_SUFICIENCIA[6708]).toBe('SMLV');
     expect(UNIDADES_SUFICIENCIA[6709]).toBe('Porcentaje');
     expect(UNIDADES_SUFICIENCIA[3]).toBeUndefined();
+  });
+
+  it('fecha de la firma desde la aprobación de la póliza, o en blanco si no la hay', () => {
+    expect(fechaFirma('2026-11-24')).toEqual({
+      dias: 'veinticuatro',
+      dia_numero: 24,
+      mes: 'noviembre',
+      year: 2026,
+    });
+    expect(fechaFirma(null)).toEqual(FECHA_FIRMA_EN_BLANCO);
+    expect(fechaFirma('no es fecha')).toEqual(FECHA_FIRMA_EN_BLANCO);
   });
 });

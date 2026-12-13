@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { HttpStatus } from '@nestjs/common';
 import axios from 'axios';
 import { ActaPolizaService } from './acta_poliza.service';
+import * as formato from './formato-acta';
+import { FECHA_FIRMA_EN_BLANCO } from './formato-acta';
 import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 jest.mock('axios');
@@ -174,12 +176,30 @@ describe('ActaPolizaService', () => {
     expect(res.Message).toContain('contrato sin unidad del plazo de ejecución');
   });
 
-  it('400 si la póliza no tiene fecha de aprobación (no usa la fecha del día)', async () => {
+  it('sin fecha de aprobación genera el acta con la fecha de la firma en blanco (no la del día)', async () => {
     mockServicios({ ...polizaOk, fecha_aprobacion: null }, [amparoOk]);
     const res = await service.obtenerActaPoliza(10);
-    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
-    expect(res.Message).toContain('sin fecha de aprobación de la póliza');
-    expect(mockedAxios.post).not.toHaveBeenCalled();
+    expect(res.Status).toBe(HttpStatus.OK);
+    const data = (mockedAxios.post.mock.calls[0][1] as any).data;
+    expect(data).toMatchObject(FECHA_FIRMA_EN_BLANCO);
+    expect(data.year).not.toBe(new Date().getUTCFullYear());
+  });
+
+  it('con la opción de firma en blanco apagada, la fecha de aprobación es obligatoria', async () => {
+    const opcion = jest.replaceProperty(
+      formato,
+      'FIRMA_SIN_APROBACION_EN_BLANCO',
+      false,
+    );
+    try {
+      mockServicios({ ...polizaOk, fecha_aprobacion: null }, [amparoOk]);
+      const res = await service.obtenerActaPoliza(10);
+      expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+      expect(res.Message).toContain('sin fecha de aprobación de la póliza');
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    } finally {
+      opcion.restore();
+    }
   });
 
   it('400 con la lista de lo que le falta a cada amparo', async () => {
@@ -373,7 +393,7 @@ describe('ActaPolizaService', () => {
     ]);
     const res = await service.obtenerActaPoliza(10, [{ id: 7, valor: 0 }]);
     expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
-    expect(res.Message).toContain('sin fecha de aprobación de la póliza');
+    expect(res.Message).not.toContain('sin fecha de aprobación de la póliza');
     expect(res.Message).toContain('amparo Cumplimiento sin valor');
     expect(mockedAxios.post).not.toHaveBeenCalled();
   });
