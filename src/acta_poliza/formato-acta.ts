@@ -12,15 +12,16 @@ export const UNIDADES_SUFICIENCIA: Record<number, string> = {
   6709: 'Porcentaje',
 };
 
-// Unidad del plazo de ejecución (Nombre del parámetro) en singular y plural
-export const UNIDADES_PLAZO: Record<string, [string, string]> = {
-  SEGUNDOS: ['segundo', 'segundos'],
-  MINUTOS: ['minuto', 'minutos'],
-  HORAS: ['hora', 'horas'],
-  DIAS: ['día', 'días'],
-  SEMANAS: ['semana', 'semanas'],
-  MESES: ['mes', 'meses'],
-  AÑOS: ['año', 'años'],
+// Unidad del plazo de ejecución (Nombre del parámetro) como se escribe en el
+// acta, después del número: "6 Mes(es)", "180 Día(s)" (versión ajustada por Ivan)
+export const UNIDADES_PLAZO: Record<string, string> = {
+  SEGUNDOS: 'Segundo(s)',
+  MINUTOS: 'Minuto(s)',
+  HORAS: 'Hora(s)',
+  DIAS: 'Día(s)',
+  SEMANAS: 'Semana(s)',
+  MESES: 'Mes(es)',
+  AÑOS: 'Año(s)',
 };
 
 // La columna "VALOR ASEGURADO ($)" del formato ya trae el símbolo, así que el
@@ -76,11 +77,13 @@ export function desglosarFecha(valor: unknown) {
   };
 }
 
-// "30 días", "1 mes", "6 meses". Unidad desconocida: su nombre en minúscula
+// "180 Día(s)", "6 Mes(es)", "1 Año(s)". Unidad desconocida: su nombre con mayúscula inicial
 export function formatearPlazo(plazo: number, unidad: string): string {
-  const formas = UNIDADES_PLAZO[unidad.toUpperCase()];
-  if (!formas) return `${plazo} ${unidad.toLowerCase()}`;
-  return `${plazo} ${Number(plazo) === 1 ? formas[0] : formas[1]}`;
+  const nombre = unidad.trim();
+  const etiqueta =
+    UNIDADES_PLAZO[nombre.toUpperCase()] ??
+    nombre.charAt(0).toUpperCase() + nombre.slice(1).toLowerCase();
+  return `${formatearNumero(plazo)} ${etiqueta}`;
 }
 
 // Pesos colombianos: "$ 11.000.000" o, sin símbolo, "11.000.000"; hasta 2 decimales
