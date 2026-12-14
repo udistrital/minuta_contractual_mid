@@ -89,11 +89,16 @@ function mockServicios(
     .mockResolvedValueOnce(ok('PDF_BASE64'));
 }
 
+// Variables de entorno de la prueba que no son URL de servicios
+const ID_PLANTILLA_PRUEBA = '6b1c0000aaaabbbbccccdddd';
+let entorno: Record<string, string | undefined>;
+
 describe('ActaPolizaService', () => {
   let service: ActaPolizaService;
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    entorno = { PLANTILLA_ACTA_POLIZA_ID: ID_PLANTILLA_PRUEBA };
     // La capa de servicios hace cada petición con axios.request; se pasa al
     // mock del método como (url, config) o (url, body, config).
     mockedAxios.request.mockImplementation(
@@ -108,7 +113,9 @@ describe('ActaPolizaService', () => {
         ...SERVICIOS_EXTERNOS,
         {
           provide: ConfigService,
-          useValue: { get: (k: string) => `http://${k}/` },
+          useValue: {
+            get: (k: string) => (k in entorno ? entorno[k] : `http://${k}/`),
+          },
         },
       ],
     }).compile();
@@ -129,6 +136,41 @@ describe('ActaPolizaService', () => {
     expect(bodyHtml.data.entidad_aseguradora).toBe('Seguros del Estado');
     expect(bodyHtml.data.amparos).toHaveLength(1);
     expect(bodyHtml.data.plazo_ejecucion).toBe('6 Mes(es)');
+  });
+
+  it('usa el id de la plantilla de la variable PLANTILLA_ACTA_POLIZA_ID', async () => {
+    mockServicios(polizaOk, [amparoOk]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.OK);
+    const bodyHtml = mockedAxios.post.mock.calls[0][1] as any;
+    expect(bodyHtml.plantilla_id).toBe(ID_PLANTILLA_PRUEBA);
+  });
+
+  it.each([
+    ['sin la variable', undefined],
+    ['con la variable vacía', '  '],
+    ['con un valor que no es un id', 'plantilla-paap'],
+  ])(
+    '500 con mensaje claro %s, sin id de respaldo ni PDF',
+    async (_caso, valor) => {
+      entorno.PLANTILLA_ACTA_POLIZA_ID = valor;
+      mockServicios(polizaOk, [amparoOk]);
+      const res = await service.obtenerActaPoliza(10);
+      expect(res.Status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+      expect(res.Message).toContain(
+        'la variable de entorno PLANTILLA_ACTA_POLIZA_ID debe tener el id de la plantilla',
+      );
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it('404 si la unidad ejecutora no tiene plantilla (IDEXUD), aunque la variable exista', async () => {
+    mockServicios(polizaOk, [amparoOk], {
+      contrato: { ...contrato, unidad_ejecutora_id: 6819 },
+    });
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.Message).toBe('Plantilla no encontrada');
   });
 
   it('envía el número del contrato, no su id', async () => {
