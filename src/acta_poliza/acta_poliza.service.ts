@@ -1,4 +1,5 @@
-import { Injectable, HttpStatus } from '@nestjs/common';
+import { Injectable, HttpStatus, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { plantillas } from './conf';
 import {
   FIRMA_SIN_APROBACION_EN_BLANCO,
@@ -54,7 +55,10 @@ export class ActaPolizaService {
     private readonly parametrosCrud: ParametrosCrudService,
     private readonly proveedoresMid: ProveedoresMidService,
     private readonly plantillasMid: PlantillasMidService,
+    private readonly configService: ConfigService,
   ) {}
+
+  private readonly logger = new Logger(ActaPolizaService.name);
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
   // lanza ServicioNoDisponibleError si el servicio falla, para no confundir
@@ -104,13 +108,21 @@ export class ActaPolizaService {
         };
       }
 
-      // Plantilla
-      const plantilla_id = this.obtenerIdPlantilla(contratoCrud);
-      if (!plantilla_id) {
+      // Plantilla: la combinación debe tener una variable y la variable, un id
+      const variablePlantilla = this.obtenerVariablePlantilla(contratoCrud);
+      if (!variablePlantilla) {
         return {
           Success: false,
           Status: HttpStatus.NOT_FOUND,
           Message: `Plantilla no encontrada`,
+        };
+      }
+      const plantilla_id = this.leerIdPlantilla(variablePlantilla);
+      if (!plantilla_id) {
+        return {
+          Success: false,
+          Status: HttpStatus.INTERNAL_SERVER_ERROR,
+          Message: `Falta configurar la plantilla del acta de aprobación de póliza: la variable de entorno ${variablePlantilla} debe tener el id de la plantilla en el serverless de plantillas`,
         };
       }
 
@@ -337,11 +349,24 @@ export class ActaPolizaService {
     return errores;
   }
 
-  // Plantilla por unidad ejecutora y tipo de contrato
-  private obtenerIdPlantilla(contrato: any) {
+  // Variable de entorno de la plantilla, por unidad ejecutora y tipo de contrato
+  private obtenerVariablePlantilla(contrato: any): string | undefined {
     const unidadEjecutoraId = contrato.unidad_ejecutora_id;
     const tipoContratoId = contrato.tipo_contrato_id;
-    return plantillas?.[unidadEjecutoraId]?.[tipoContratoId];
+    return plantillas?.[unidadEjecutoraId]?.[tipoContratoId] || undefined;
+  }
+
+  // Id de la plantilla en la variable del ambiente. Sin variable, o con un
+  // valor que no es un ObjectId, devuelve null: no hay id de respaldo.
+  private leerIdPlantilla(variable: string): string | null {
+    const id = this.configService.get<string>(variable)?.trim();
+    if (id && /^[0-9a-f]{24}$/i.test(id)) return id;
+    this.logger.error(
+      id
+        ? `variable=${variable} no es un id de plantilla válido (ObjectId de 24 caracteres hexadecimales)`
+        : `variable=${variable} no está definida`,
+    );
+    return null;
   }
 
   // Información de un contrato general por su id (strings)
