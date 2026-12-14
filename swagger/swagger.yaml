@@ -195,7 +195,9 @@ paths:
         '404':
           description: Recurso no encontrado
         '500':
-          description: Error interno del servidor
+          description: >-
+            Error interno del servidor o falta configurar
+            PLANTILLA_ACTA_POLIZA_ID
         '502':
           description: Servicio dependiente no disponible
       summary: Generación del acta de aprobación de póliza en PDF (base64)
@@ -231,7 +233,8 @@ paths:
           description: >-
             Solicitud procesada; Status 200 borrador generado, 400 faltan datos
             obligatorios o la póliza es inconsistente (lista en Message), 404
-            recurso no encontrado, 502 servicio dependiente no disponible
+            recurso no encontrado, 500 falta configurar
+            PLANTILLA_ACTA_POLIZA_ID, 502 servicio dependiente no disponible
         '400':
           description: contrato_id ausente o inválido
       summary: >-
