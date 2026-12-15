@@ -84,7 +84,7 @@ describe('ServiciosMock', () => {
     expect(parametros.Data.length).toBeGreaterThan(0);
     for (const url of [
       'http://mid/polizas',
-      'http://proveedores/contratistas?id=1',
+      'http://proveedores/v1/contratistas?id=1',
       'http://parametros/parametro/1',
     ]) {
       expect(await estado(axios.get(url, { adapter }))).toBe(404);

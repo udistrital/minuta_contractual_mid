@@ -30,7 +30,7 @@ const URL = {
     `http://crud/v1/disponibilidades-presupuestales/?query=contrato_general_id.id:${id},activo:true&limit=0`,
   vigencia: (id: number) => `http://parametros/v1/parametro/${id}`,
   unidadPlazo: (id: number) => `http://parametros/v1/parametro/${id}`,
-  contratista: (doc: string) => `http://proveedores/contratistas?id=${doc}`,
+  contratista: (doc: string) => `http://proveedores/v1/contratistas?id=${doc}`,
   ordenadorArgo: (id: number) => `http://ordenadores/v1/ordenadores/${id}`,
   clausulas: (id: number) => `http://clausulas/v1/contratos/${id}`,
   html: 'http://plantillas/v1/plantilla/renderizar-html',

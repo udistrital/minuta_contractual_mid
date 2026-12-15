@@ -128,6 +128,8 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
       ],
       [ParametrosCrudService, 'PARAMETROS_CRUD', 'http://crud.test'],
       [ParametrosCrudService, 'PARAMETROS_CRUD', 'http://crud.test/v1/'],
+      [ProveedoresMidService, 'PROVEEDORES_MID', 'http://crud.test'],
+      [ProveedoresMidService, 'PROVEEDORES_MID', 'http://crud.test/v1/'],
     ] as const)(
       '%p con %s=%p consulta /v1/recurso',
       async (Servicio, variable, base) => {
@@ -150,8 +152,6 @@ describe('Capa de servicios (ServicioHttpBase)', () => {
 
     // Servicios sin versión: la base se usa tal cual.
     it.each([
-      [ProveedoresMidService, 'PROVEEDORES_MID', 'http://mid.test'],
-      [ProveedoresMidService, 'PROVEEDORES_MID', 'http://mid.test/'],
       [
         GestionContractualMidService,
         'GESTION_CONTRACTUAL_MID',
