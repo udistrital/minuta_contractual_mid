@@ -1,6 +1,18 @@
-import { Injectable, HttpStatus } from '@nestjs/common';
+import { Injectable, HttpStatus, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { plantillas } from './conf';
-import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
+import {
+  FIRMA_SIN_APROBACION_EN_BLANCO,
+  SIMBOLO_EN_VALOR_ASEGURADO,
+  UNIDADES_SUFICIENCIA,
+  aFecha,
+  desglosarFecha,
+  fechaFirma,
+  formatearFecha,
+  formatearNumero,
+  formatearPesos,
+  formatearPlazo,
+} from './formato-acta';
 import { RespuestaServicio } from '../services/servicio-http.base';
 import {
   ErrorServicio,
@@ -43,7 +55,10 @@ export class ActaPolizaService {
     private readonly parametrosCrud: ParametrosCrudService,
     private readonly proveedoresMid: ProveedoresMidService,
     private readonly plantillasMid: PlantillasMidService,
+    private readonly configService: ConfigService,
   ) {}
+
+  private readonly logger = new Logger(ActaPolizaService.name);
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
   // lanza ServicioNoDisponibleError si el servicio falla, para no confundir
@@ -93,13 +108,21 @@ export class ActaPolizaService {
         };
       }
 
-      // Plantilla
-      const plantilla_id = this.obtenerIdPlantilla(contratoCrud);
-      if (!plantilla_id) {
+      // Plantilla: la combinación debe tener una variable y la variable, un id
+      const variablePlantilla = this.obtenerVariablePlantilla(contratoCrud);
+      if (!variablePlantilla) {
         return {
           Success: false,
           Status: HttpStatus.NOT_FOUND,
           Message: `Plantilla no encontrada`,
+        };
+      }
+      const plantilla_id = this.leerIdPlantilla(variablePlantilla);
+      if (!plantilla_id) {
+        return {
+          Success: false,
+          Status: HttpStatus.INTERNAL_SERVER_ERROR,
+          Message: `Falta configurar la plantilla del acta de aprobación de póliza: la variable de entorno ${variablePlantilla} debe tener el id de la plantilla en el serverless de plantillas`,
         };
       }
 
@@ -117,16 +140,6 @@ export class ActaPolizaService {
         poliza.id,
         borrador,
       );
-
-      // Validación de consistencia
-      const errores = this.validarPoliza(poliza, amparos);
-      if (errores.length > 0) {
-        return {
-          Success: false,
-          Status: HttpStatus.BAD_REQUEST,
-          Message: `Póliza inconsistente: ${errores.join('; ')}`,
-        };
-      }
 
       // Contratista y unidad del plazo de ejecución. En el CRUD Beego el
       // documento del contratista está en el contrato (proveedor_numero_documento).
@@ -150,8 +163,24 @@ export class ActaPolizaService {
         };
       }
 
+      // Datos obligatorios del acta: si falta alguno no se genera el PDF y se
+      // responde 400 con la lista completa (igual que la póliza inconsistente)
+      const errores = this.validarDatosActa(
+        contratoCrud,
+        unidadEjecucion,
+        poliza,
+        amparos,
+      );
+      if (errores.length > 0) {
+        return {
+          Success: false,
+          Status: HttpStatus.BAD_REQUEST,
+          Message: `Faltan datos o hay datos inconsistentes para el acta de aprobación de póliza: ${errores.join('; ')}`,
+        };
+      }
+
       // Datos iniciales
-      const datosIniciales = await this.obtenerDatosIniciales({
+      const datosIniciales = this.obtenerDatosIniciales({
         contratoCrud,
         contratista,
         poliza,
@@ -201,8 +230,9 @@ export class ActaPolizaService {
     }
   }
 
-  // Asignación de datos iniciales (variables de la plantilla PAAP)
-  private async obtenerDatosIniciales(data: any) {
+  // Asignación de datos iniciales (variables de la plantilla PAAP). Se llama
+  // después de validarDatosActa, así que los datos obligatorios existen.
+  private obtenerDatosIniciales(data: any) {
     const {
       contratoCrud: contrato,
       contratista,
@@ -211,38 +241,29 @@ export class ActaPolizaService {
       unidadEjecucion,
     } = data;
 
-    // Fecha del acta: aprobación de la póliza, o la actual si no existe
-    const fechaActa = poliza.fecha_aprobacion
-      ? new Date(poliza.fecha_aprobacion)
-      : new Date();
-    const dia = fechaActa.getUTCDate();
-
     return {
-      // Número del contrato (se asigna al quedar suscrito); antes se enviaba el id
-      numero_contrato: contrato.numero_contrato || MARCADOR_FALTANTE,
-      fecha_suscripcion: contrato.fecha_suscripcion || 'XXXXXXX',
-      nombre_contratista:
-        contratista?.proveedor?.nombre_completo_proveedor || 'XXXXXXX',
-      objeto_contrato: contrato.objeto || 'XXXXXXX',
-      entidad_aseguradora:
-        this.aseguradoras[poliza.entidad_aseguradora_id] || 'XXXXXXX',
-      numero_poliza: poliza.numero_poliza || 'XXXXXXX',
-      plazo_ejecucion: this.formatearPlazo(
-        contrato.plazo_ejecucion,
+      numero_contrato: contrato.numero_contrato,
+      fecha_suscripcion: formatearFecha(contrato.fecha_suscripcion),
+      nombre_contratista: contratista.proveedor.nombre_completo_proveedor,
+      objeto_contrato: contrato.objeto,
+      entidad_aseguradora: this.aseguradoras[poliza.entidad_aseguradora_id],
+      numero_poliza: poliza.numero_poliza,
+      plazo_ejecucion: formatearPlazo(
+        Number(contrato.plazo_ejecucion),
         unidadEjecucion,
       ),
-      valor_contrato: this.formatearAPesosColombianos(
-        contrato.valor_pesos || 0,
-      ),
+      valor_contrato: formatearPesos(Number(contrato.valor_pesos)),
       amparos: amparos.map((amparo: any) => {
-        const inicio = this.desglosarFecha(amparo.fecha_inicio);
-        const fin = this.desglosarFecha(amparo.fecha_fin);
+        const inicio = desglosarFecha(amparo.fecha_inicio)!;
+        const fin = desglosarFecha(amparo.fecha_fin)!;
         return {
-          tipo_amparo: amparo.amparo || 'XXXXXXX',
-          unidad_porcentaje: amparo.tipo_valor_amparo_id === 1 ? 'SMLV' : '%',
-          valor_unidad: this.formatearNumero(amparo.suficiencia),
-          valor_asegurado: this.formatearAPesosColombianos(
-            Number(amparo.valor) || 0,
+          tipo_amparo: amparo.amparo,
+          // La variable conserva su nombre para que la plantilla anterior siga funcionando
+          unidad_porcentaje: UNIDADES_SUFICIENCIA[amparo.tipo_valor_amparo_id],
+          valor_unidad: formatearNumero(Number(amparo.suficiencia)),
+          valor_asegurado: formatearPesos(
+            Number(amparo.valor),
+            SIMBOLO_EN_VALOR_ASEGURADO,
           ),
           fecha_inicial_dia: inicio.dia,
           fecha_inicial_mes: inicio.mes,
@@ -252,38 +273,75 @@ export class ActaPolizaService {
           fecha_final_anio: fin.anio,
         };
       }),
-      dias: this.numeroALetras(dia),
-      dia_numero: dia,
-      mes: fechaActa.toLocaleString('es-CO', {
-        month: 'long',
-        timeZone: 'UTC',
-      }),
-      year: fechaActa.getUTCFullYear(),
+      // Fecha de la firma: la de aprobación de la póliza, o en blanco si aún no la tiene
+      ...fechaFirma(poliza.fecha_aprobacion),
     };
   }
 
-  // Validación de la póliza y sus amparos antes de generar el acta
-  private validarPoliza(poliza: any, amparos: any[]): string[] {
+  // Datos obligatorios del acta (GC-PR-013-FR-044). Devuelve la lista de lo
+  // que falta o es inconsistente, en el orden del formato.
+  private validarDatosActa(
+    contrato: any,
+    unidadEjecucion: string | null,
+    poliza: any,
+    amparos: any[],
+  ): string[] {
     const errores: string[] = [];
+    const vacio = (valor: unknown) =>
+      valor === null ||
+      valor === undefined ||
+      (typeof valor === 'string' && valor.trim() === '');
+    const positivo = (valor: unknown) => !vacio(valor) && Number(valor) > 0;
 
-    if (!poliza.numero_poliza) errores.push('sin número de póliza');
+    // Contrato
+    if (vacio(contrato.numero_contrato)) errores.push('contrato sin número');
+    if (!aFecha(contrato.fecha_suscripcion)) {
+      errores.push('contrato sin fecha de suscripción');
+    }
+    if (vacio(contrato.objeto)) errores.push('contrato sin objeto');
+    if (!positivo(contrato.valor_pesos)) errores.push('contrato sin valor');
+    if (!positivo(contrato.plazo_ejecucion)) {
+      errores.push('contrato sin plazo de ejecución');
+    } else if (!unidadEjecucion) {
+      errores.push('contrato sin unidad del plazo de ejecución');
+    }
+
+    // Póliza
+    if (vacio(poliza.numero_poliza)) errores.push('sin número de póliza');
     if (!this.aseguradoras[poliza.entidad_aseguradora_id]) {
       errores.push('sin entidad aseguradora');
     }
-    if (!poliza.fecha_inicio || !poliza.fecha_fin) {
+    const inicioPoliza = aFecha(poliza.fecha_inicio);
+    const finPoliza = aFecha(poliza.fecha_fin);
+    if (!inicioPoliza || !finPoliza) {
       errores.push('sin vigencia');
-    } else if (new Date(poliza.fecha_fin) < new Date(poliza.fecha_inicio)) {
+    } else if (finPoliza < inicioPoliza) {
       errores.push('vigencia inválida (fecha fin anterior a fecha inicio)');
     }
-    if (!poliza.fecha_expedicion) errores.push('sin fecha de expedición');
+    if (!aFecha(poliza.fecha_expedicion)) {
+      errores.push('sin fecha de expedición');
+    }
+    if (!FIRMA_SIN_APROBACION_EN_BLANCO && !aFecha(poliza.fecha_aprobacion)) {
+      errores.push('sin fecha de aprobación de la póliza');
+    }
     if (amparos.length === 0) errores.push('sin amparos vinculados');
 
+    // Amparos
     amparos.forEach((amparo) => {
       const nombre = amparo.amparo || `id ${amparo.amparo_id}`;
-      if (!amparo.valor) errores.push(`amparo ${nombre} sin valor`);
-      if (!amparo.fecha_inicio || !amparo.fecha_fin) {
+      if (vacio(amparo.amparo)) errores.push(`amparo ${nombre} sin tipo`);
+      if (!UNIDADES_SUFICIENCIA[amparo.tipo_valor_amparo_id]) {
+        errores.push(`amparo ${nombre} sin unidad`);
+      }
+      if (!positivo(amparo.suficiencia)) {
+        errores.push(`amparo ${nombre} sin suficiencia`);
+      }
+      if (!positivo(amparo.valor)) errores.push(`amparo ${nombre} sin valor`);
+      const inicio = aFecha(amparo.fecha_inicio);
+      const fin = aFecha(amparo.fecha_fin);
+      if (!inicio || !fin) {
         errores.push(`amparo ${nombre} sin vigencia`);
-      } else if (new Date(amparo.fecha_fin) < new Date(amparo.fecha_inicio)) {
+      } else if (fin < inicio) {
         errores.push(`amparo ${nombre} con vigencia inválida`);
       }
     });
@@ -291,95 +349,24 @@ export class ActaPolizaService {
     return errores;
   }
 
-  // Plantilla por unidad ejecutora y tipo de contrato
-  private obtenerIdPlantilla(contrato: any) {
+  // Variable de entorno de la plantilla, por unidad ejecutora y tipo de contrato
+  private obtenerVariablePlantilla(contrato: any): string | undefined {
     const unidadEjecutoraId = contrato.unidad_ejecutora_id;
     const tipoContratoId = contrato.tipo_contrato_id;
-    return plantillas?.[unidadEjecutoraId]?.[tipoContratoId];
+    return plantillas?.[unidadEjecutoraId]?.[tipoContratoId] || undefined;
   }
 
-  // Desglosar fecha ISO en día, mes (nombre) y año (UTC, evita desfase de zona)
-  private desglosarFecha(value: any) {
-    const fecha = value ? new Date(value) : null;
-    if (!fecha || isNaN(fecha.getTime())) {
-      return { dia: 'XX', mes: 'XXXXXXX', anio: 'XXXX' };
-    }
-    return {
-      dia: fecha.getUTCDate(),
-      mes: fecha.toLocaleString('es-CO', { month: 'long', timeZone: 'UTC' }),
-      anio: fecha.getUTCFullYear(),
-    };
-  }
-
-  // Plazo de ejecución, por ejemplo "6 Mes(es)"
-  private formatearPlazo(plazo: any, unidad: string | null): string {
-    if (plazo === null || plazo === undefined) return 'XXXXXXX';
-    const sufijos: Record<string, string> = {
-      SEGUNDOS: 'Segundo(s)',
-      MINUTOS: 'Minuto(s)',
-      HORAS: 'Hora(s)',
-      DIAS: 'Día(s)',
-      MESES: 'Mes(es)',
-      AÑOS: 'Año(s)',
-    };
-    const nombre = unidad ? sufijos[unidad.toUpperCase()] || unidad : '';
-    return `${plazo} ${nombre}`.trim();
-  }
-
-  // Número sin ceros decimales sobrantes (10.0000000 -> 10)
-  private formatearNumero(value: any): string {
-    const numero = Number(value);
-    if (value === null || value === undefined || isNaN(numero))
-      return 'XXXXXXX';
-    return numero.toLocaleString('es-CO', { maximumFractionDigits: 7 });
-  }
-
-  // Día del mes (1-31) en letras
-  private numeroALetras(n: number): string {
-    const unidades = [
-      'cero',
-      'uno',
-      'dos',
-      'tres',
-      'cuatro',
-      'cinco',
-      'seis',
-      'siete',
-      'ocho',
-      'nueve',
-      'diez',
-      'once',
-      'doce',
-      'trece',
-      'catorce',
-      'quince',
-      'dieciséis',
-      'diecisiete',
-      'dieciocho',
-      'diecinueve',
-      'veinte',
-      'veintiuno',
-      'veintidós',
-      'veintitrés',
-      'veinticuatro',
-      'veinticinco',
-      'veintiséis',
-      'veintisiete',
-      'veintiocho',
-      'veintinueve',
-    ];
-    if (n < 30) return unidades[n];
-    return n === 30 ? 'treinta' : 'treinta y uno';
-  }
-
-  // Formatear número a moneda colombiana
-  private formatearAPesosColombianos(value: number): string {
-    return new Intl.NumberFormat('es-CO', {
-      style: 'currency',
-      currency: 'COP',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-    }).format(value);
+  // Id de la plantilla en la variable del ambiente. Sin variable, o con un
+  // valor que no es un ObjectId, devuelve null: no hay id de respaldo.
+  private leerIdPlantilla(variable: string): string | null {
+    const id = this.configService.get<string>(variable)?.trim();
+    if (id && /^[0-9a-f]{24}$/i.test(id)) return id;
+    this.logger.error(
+      id
+        ? `variable=${variable} no es un id de plantilla válido (ObjectId de 24 caracteres hexadecimales)`
+        : `variable=${variable} no está definida`,
+    );
+    return null;
   }
 
   // Información de un contrato general por su id (strings)

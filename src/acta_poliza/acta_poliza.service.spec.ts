@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { HttpStatus } from '@nestjs/common';
 import axios from 'axios';
 import { ActaPolizaService } from './acta_poliza.service';
-import { MARCADOR_FALTANTE } from '../minuta/minuta.service';
+import * as formato from './formato-acta';
+import { FECHA_FIRMA_EN_BLANCO } from './formato-acta';
 import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
 jest.mock('axios');
@@ -13,6 +14,8 @@ const ok = (Data: any) => ({ data: { Success: true, Status: 200, Data } });
 
 const contrato = {
   id: 10,
+  numero_contrato: 'OS-2026-010',
+  fecha_suscripcion: '2026-12-01T00:00:00Z',
   objeto: 'Objeto',
   valor_pesos: 1000000,
   plazo_ejecucion: 6,
@@ -28,11 +31,15 @@ const polizaOk = {
   fecha_inicio: '2026-01-01',
   fecha_fin: '2026-12-31',
   fecha_expedicion: '2026-01-02',
+  fecha_aprobacion: '2026-01-05',
 };
 const amparoOk = {
   id: 7,
   poliza_id: 5,
+  amparo_id: 6602,
   amparo: 'Cumplimiento',
+  tipo_valor_amparo_id: 2,
+  suficiencia: 20,
   valor: 100,
   fecha_inicio: '2026-01-01',
   fecha_fin: '2026-12-31',
@@ -82,11 +89,16 @@ function mockServicios(
     .mockResolvedValueOnce(ok('PDF_BASE64'));
 }
 
+// Variables de entorno de la prueba que no son URL de servicios
+const ID_PLANTILLA_PRUEBA = '6b1c0000aaaabbbbccccdddd';
+let entorno: Record<string, string | undefined>;
+
 describe('ActaPolizaService', () => {
   let service: ActaPolizaService;
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    entorno = { PLANTILLA_ACTA_POLIZA_ID: ID_PLANTILLA_PRUEBA };
     // La capa de servicios hace cada petición con axios.request; se pasa al
     // mock del método como (url, config) o (url, body, config).
     mockedAxios.request.mockImplementation(
@@ -101,7 +113,9 @@ describe('ActaPolizaService', () => {
         ...SERVICIOS_EXTERNOS,
         {
           provide: ConfigService,
-          useValue: { get: (k: string) => `http://${k}/` },
+          useValue: {
+            get: (k: string) => (k in entorno ? entorno[k] : `http://${k}/`),
+          },
         },
       ],
     }).compile();
@@ -124,6 +138,41 @@ describe('ActaPolizaService', () => {
     expect(bodyHtml.data.plazo_ejecucion).toBe('6 Mes(es)');
   });
 
+  it('usa el id de la plantilla de la variable PLANTILLA_ACTA_POLIZA_ID', async () => {
+    mockServicios(polizaOk, [amparoOk]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.OK);
+    const bodyHtml = mockedAxios.post.mock.calls[0][1] as any;
+    expect(bodyHtml.plantilla_id).toBe(ID_PLANTILLA_PRUEBA);
+  });
+
+  it.each([
+    ['sin la variable', undefined],
+    ['con la variable vacía', '  '],
+    ['con un valor que no es un id', 'plantilla-paap'],
+  ])(
+    '500 con mensaje claro %s, sin id de respaldo ni PDF',
+    async (_caso, valor) => {
+      entorno.PLANTILLA_ACTA_POLIZA_ID = valor;
+      mockServicios(polizaOk, [amparoOk]);
+      const res = await service.obtenerActaPoliza(10);
+      expect(res.Status).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+      expect(res.Message).toContain(
+        'la variable de entorno PLANTILLA_ACTA_POLIZA_ID debe tener el id de la plantilla',
+      );
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it('404 si la unidad ejecutora no tiene plantilla (IDEXUD), aunque la variable exista', async () => {
+    mockServicios(polizaOk, [amparoOk], {
+      contrato: { ...contrato, unidad_ejecutora_id: 6819 },
+    });
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.NOT_FOUND);
+    expect(res.Message).toBe('Plantilla no encontrada');
+  });
+
   it('envía el número del contrato, no su id', async () => {
     mockServicios(polizaOk, [amparoOk], {
       contrato: { ...contrato, numero_contrato: 'CPS-2026-010' },
@@ -133,14 +182,148 @@ describe('ActaPolizaService', () => {
     expect(bodyHtml.data.numero_contrato).toBe('CPS-2026-010');
   });
 
-  it('sin número de contrato (antes de suscribir) usa el marcador de la minuta', async () => {
+  it('400 con la lista si al contrato le faltan número, suscripción, objeto, valor y plazo; sin PDF', async () => {
     mockServicios(polizaOk, [amparoOk], {
-      contrato: { ...contrato, numero_contrato: null },
+      contrato: {
+        ...contrato,
+        numero_contrato: null,
+        fecha_suscripcion: null,
+        objeto: '  ',
+        valor_pesos: 0,
+        plazo_ejecucion: null,
+      },
     });
-    await service.obtenerActaPoliza(10);
-    const bodyHtml = mockedAxios.post.mock.calls[0][1] as any;
-    expect(bodyHtml.data.numero_contrato).toBe(MARCADOR_FALTANTE);
-    expect(bodyHtml.data.numero_contrato).not.toBe(10);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.Success).toBe(false);
+    expect((res as any).Data).toBeUndefined();
+    for (const falta of [
+      'contrato sin número',
+      'contrato sin fecha de suscripción',
+      'contrato sin objeto',
+      'contrato sin valor',
+      'contrato sin plazo de ejecución',
+    ]) {
+      expect(res.Message).toContain(falta);
+    }
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it('400 si el plazo no tiene unidad', async () => {
+    mockServicios(polizaOk, [amparoOk], {
+      contrato: { ...contrato, unidad_ejecucion_id: null },
+    });
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.Message).toContain('contrato sin unidad del plazo de ejecución');
+  });
+
+  it('sin fecha de aprobación genera el acta con la fecha de la firma en blanco (no la del día)', async () => {
+    mockServicios({ ...polizaOk, fecha_aprobacion: null }, [amparoOk]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.OK);
+    const data = (mockedAxios.post.mock.calls[0][1] as any).data;
+    expect(data).toMatchObject(FECHA_FIRMA_EN_BLANCO);
+    expect(data.year).not.toBe(new Date().getUTCFullYear());
+  });
+
+  it('con la opción de firma en blanco apagada, la fecha de aprobación es obligatoria', async () => {
+    const opcion = jest.replaceProperty(
+      formato,
+      'FIRMA_SIN_APROBACION_EN_BLANCO',
+      false,
+    );
+    try {
+      mockServicios({ ...polizaOk, fecha_aprobacion: null }, [amparoOk]);
+      const res = await service.obtenerActaPoliza(10);
+      expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+      expect(res.Message).toContain('sin fecha de aprobación de la póliza');
+      expect(mockedAxios.post).not.toHaveBeenCalled();
+    } finally {
+      opcion.restore();
+    }
+  });
+
+  it('400 con la lista de lo que le falta a cada amparo', async () => {
+    mockServicios(polizaOk, [
+      {
+        ...amparoOk,
+        amparo: null,
+        tipo_valor_amparo_id: null,
+        suficiencia: null,
+        valor: null,
+        fecha_fin: null,
+      },
+    ]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+    for (const falta of [
+      'amparo id 6602 sin tipo',
+      'amparo id 6602 sin unidad',
+      'amparo id 6602 sin suficiencia',
+      'amparo id 6602 sin valor',
+      'amparo id 6602 sin vigencia',
+    ]) {
+      expect(res.Message).toContain(falta);
+    }
+  });
+
+  it('envía los datos con el formato del acta', async () => {
+    mockServicios(
+      { ...polizaOk, fecha_aprobacion: '2026-12-05' },
+      [
+        {
+          ...amparoOk,
+          suficiencia: 5.5,
+          valor: 2200000.5,
+          fecha_inicio: '2026-12-02',
+          fecha_fin: '2027-04-02',
+        },
+      ],
+      { contrato: { ...contrato, valor_pesos: 11000000 } },
+    );
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.OK);
+    const datos = (mockedAxios.post.mock.calls[0][1] as any).data;
+    expect(datos.fecha_suscripcion).toBe('01/12/2026');
+    expect(datos.valor_contrato).toBe('$ 11.000.000');
+    expect(datos.amparos[0]).toMatchObject({
+      unidad_porcentaje: 'Porcentaje',
+      valor_unidad: '5,5',
+      valor_asegurado: '2.200.000,5',
+      fecha_inicial_dia: 2,
+      fecha_inicial_mes: 'diciembre',
+      fecha_inicial_anio: 2026,
+      fecha_final_mes: 'abril',
+      fecha_final_anio: 2027,
+    });
+    expect(datos.amparos[0].valor_asegurado).not.toContain('$');
+    expect(datos).toMatchObject({
+      dias: 'cinco',
+      dia_numero: 5,
+      mes: 'diciembre',
+      year: 2026,
+    });
+  });
+
+  it.each([
+    [1, 'SMLV'],
+    [2, 'Porcentaje'],
+    [6708, 'SMLV'],
+    [6709, 'Porcentaje'],
+  ])('tipo_valor_amparo_id %p se muestra como %p', async (tipo, unidad) => {
+    mockServicios(polizaOk, [{ ...amparoOk, tipo_valor_amparo_id: tipo }]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.OK);
+    const datos = (mockedAxios.post.mock.calls[0][1] as any).data;
+    expect(datos.amparos[0].unidad_porcentaje).toBe(unidad);
+  });
+
+  it('400 si tipo_valor_amparo_id no es una unidad conocida', async () => {
+    mockServicios(polizaOk, [{ ...amparoOk, tipo_valor_amparo_id: 3 }]);
+    const res = await service.obtenerActaPoliza(10);
+    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.Message).toContain('amparo Cumplimiento sin unidad');
   });
 
   it('incluye contratista y objeto del contrato en los datos de la plantilla', async () => {
@@ -243,7 +426,18 @@ describe('ActaPolizaService', () => {
     expect(res.Status).toBe(HttpStatus.OK);
     const bodyHtml = mockedAxios.post.mock.calls[0][1] as any;
     expect(bodyHtml.data.amparos).toHaveLength(1);
-    expect(bodyHtml.data.amparos[0].valor_asegurado).toContain('250');
+    expect(bodyHtml.data.amparos[0].valor_asegurado).toBe('250');
+  });
+
+  it('borrador: también responde 400 con la lista de faltantes', async () => {
+    mockServicios({ ...polizaOk, fecha_aprobacion: null }, [
+      { ...amparoOk, poliza_id: null },
+    ]);
+    const res = await service.obtenerActaPoliza(10, [{ id: 7, valor: 0 }]);
+    expect(res.Status).toBe(HttpStatus.BAD_REQUEST);
+    expect(res.Message).not.toContain('sin fecha de aprobación de la póliza');
+    expect(res.Message).toContain('amparo Cumplimiento sin valor');
+    expect(mockedAxios.post).not.toHaveBeenCalled();
   });
 
   it('borrador: 400 si no se envía ninguna fila de amparo', async () => {

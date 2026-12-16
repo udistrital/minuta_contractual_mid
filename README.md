@@ -19,6 +19,7 @@ PLANTILLAS_MID
 PARAMETROS_CRUD
 PROVEEDORES_MID
 ORDENADORES_SUPERVISORES_CONTRATACION_MID
+PLANTILLA_ACTA_POLIZA_ID: [id de la plantilla del acta de aprobación de póliza en el serverless de plantillas]
 ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
 ```
@@ -88,7 +89,21 @@ Genera el acta de aprobación de póliza en PDF (base64) a partir de la plantill
 | GET | `/acta-poliza/contratos/:id` | Acta con la póliza y los amparos ya registrados para el contrato. |
 | POST | `/acta-poliza/contratos/borrador?contrato_id=<id>` | Borrador con los amparos tal como están en pantalla (aún sin registrar). Body: `{ "amparos": [{ "id", "valor", "fecha_inicio", "fecha_fin" }] }`. |
 
-Respuestas (en `Status`): `200` PDF generado, `400` póliza inconsistente (sin número, aseguradora, vigencia, expedición, amparos, o con vigencias inválidas), `404` contrato, póliza, contratista o plantilla no encontrados, `502` un servicio del que depende no respondió.
+Respuestas (en `Status`): `200` PDF generado, `400` faltan datos obligatorios o son inconsistentes, `404` contrato, póliza, contratista o plantilla no encontrados, `500` falta configurar `PLANTILLA_ACTA_POLIZA_ID`, `502` un servicio del que depende no respondió.
+
+**Plantilla por ambiente:** el id de la plantilla PAAP (el `_id` que devuelve el serverless de plantillas al crear la versión) va en `PLANTILLA_ACTA_POLIZA_ID`, no en el código, porque cambia con cada versión y en cada ambiente. Si la variable no está definida o no es un ObjectId (24 caracteres hexadecimales), el acta responde `Status` 500 con el nombre de la variable y no usa ningún id de respaldo. `src/acta_poliza/conf.ts` solo dice qué unidades ejecutoras y tipos de contrato usan esa variable (IDEXUD todavía no tiene plantilla: `404`).
+
+**Datos obligatorios** (acta y borrador). Si falta alguno no se genera el PDF y `Message` trae la lista completa, separada por `;` (por ejemplo, `Faltan datos o hay datos inconsistentes para el acta de aprobación de póliza: contrato sin número; amparo Amparo de Cumplimiento sin valor`):
+
+| Origen | Datos |
+| --- | --- |
+| Contrato | número, fecha de suscripción, objeto, valor (mayor que 0), plazo de ejecución y su unidad |
+| Póliza | número, aseguradora, vigencia válida y fecha de expedición |
+| Cada amparo | tipo, unidad (`tipo_valor_amparo_id`), suficiencia, valor asegurado y vigencia válida |
+
+**Fecha de la firma:** es la fecha de aprobación de la póliza. Si la póliza aún no la tiene, el acta se genera igual con la fecha en blanco (`a los ______ (____) días del mes de ____ de ____`) para llenarla a mano; nunca se usa la fecha del día. Con `FIRMA_SIN_APROBACION_EN_BLANCO = false` en `formato-acta.ts`, la fecha de aprobación pasa a ser obligatoria.
+
+**Formatos** (en `src/acta_poliza/formato-acta.ts`, para cambiarlos en un solo lugar): fecha de suscripción `dd/mm/aaaa`; plazo con la unidad del contrato, `180 Día(s)` o `6 Mes(es)`; unidad `Porcentaje` o `SMLV` (`tipo_valor_amparo_id` 1 = SMLV y 2 = Porcentaje, como los guarda el MF, o 6708/6709 de Parámetros); valor del contrato `$ 11.000.000`; valor asegurado sin símbolo, porque la columna del formato ya dice "($)"; mes de las vigencias y de la firma con su nombre; día de la firma en letras (`cinco`, `veintiún`).
 
 **Diferencia conocida con la minuta:** el acta conserva su respuesta actual. El código HTTP no cambia con el resultado (el GET responde `200` y el POST del borrador `201`, el valor por defecto de NestJS) y el resultado va solo en `Status`, porque su consumidor en el MF revisa `Success` y se rompería con un 4xx. La única excepción es `contrato_id` ausente o inválido, que responde HTTP `400` sin generar nada. La minuta, en cambio, responde con el código HTTP igual a `Status`.
 

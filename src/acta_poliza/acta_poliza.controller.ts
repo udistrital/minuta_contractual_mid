@@ -27,9 +27,17 @@ export class ActaPolizaController {
     status: 200,
     description: 'Solicitud procesada correctamente',
   })
-  @ApiResponse({ status: 400, description: 'Póliza inconsistente' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Faltan datos obligatorios del acta o la póliza es inconsistente (lista en Message)',
+  })
   @ApiResponse({ status: 404, description: 'Recurso no encontrado' })
-  @ApiResponse({ status: 500, description: 'Error interno del servidor' })
+  @ApiResponse({
+    status: 500,
+    description:
+      'Error interno del servidor o falta configurar PLANTILLA_ACTA_POLIZA_ID',
+  })
   @ApiResponse({
     status: 502,
     description: 'Servicio dependiente no disponible',
@@ -74,7 +82,7 @@ export class ActaPolizaController {
   @ApiResponse({
     status: 201,
     description:
-      'Solicitud procesada; Status 200 borrador generado, 400 póliza inconsistente, 404 recurso no encontrado, 502 servicio dependiente no disponible',
+      'Solicitud procesada; Status 200 borrador generado, 400 faltan datos obligatorios o la póliza es inconsistente (lista en Message), 404 recurso no encontrado, 500 falta configurar PLANTILLA_ACTA_POLIZA_ID, 502 servicio dependiente no disponible',
   })
   @ApiResponse({ status: 400, description: 'contrato_id ausente o inválido' })
   async obtenerBorradorActaPoliza(
