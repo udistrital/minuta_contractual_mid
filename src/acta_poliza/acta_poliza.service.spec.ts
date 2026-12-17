@@ -347,7 +347,9 @@ describe('ActaPolizaService', () => {
     const res = await service.obtenerActaPoliza(10);
     expect(res.Status).toBe(HttpStatus.OK);
     const urls = mockedAxios.get.mock.calls.map((c) => c[0] as string);
-    expect(urls).toContain('http://PROVEEDORES_MID/contratistas?id=1012345678');
+    expect(urls).toContain(
+      'http://PROVEEDORES_MID/v1/contratistas?id=1012345678',
+    );
     expect(urls.some((u) => u.includes('contratistas/contrato/'))).toBe(false);
   });
 
