@@ -8,6 +8,7 @@ export class ProveedoresMidService extends ServicioHttpBase {
     super(configService, {
       claveEntorno: 'PROVEEDORES_MID',
       nombre: 'proveedores',
+      version: 'v1',
     });
   }
 

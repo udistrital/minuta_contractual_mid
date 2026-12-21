@@ -35,7 +35,7 @@ Nota: Las peticiones a estos servicios están centralizadas en `src/services`. C
 | `PLANTILLAS_MID` | plantillas_mid | `v1` |
 | `ORDENADORES_SUPERVISORES_CONTRATACION_MID` | ordenador_supervisor_mid | `v1` |
 | `GESTION_CONTRACTUAL_MID` | gestion_contractual_mid | ninguna |
-| `PROVEEDORES_MID` | proveedores_mid | ninguna |
+| `PROVEEDORES_MID` | proveedores_mid | `v1` |
 | `CLAUSULAS_PARAGRAFOS_CRUD` | clausulas_paragrafos_crud | ninguna |
 
 Las versiones salen del Swagger de cada API: `basePath: /v1` en las de Beego; las de NestJS exponen sus rutas en la raíz. Los servicios sin versión usan la variable tal cual (si trae una versión, se respeta).
