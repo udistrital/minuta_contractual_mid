@@ -68,7 +68,7 @@ describe('MinutaService', () => {
           },
         ],
       'http://parametros/v1/parametro/9002': { Id: 9002, Nombre: '2026' },
-      'http://proveedores/contratistas?id=900123': {
+      'http://proveedores/v1/contratistas?id=900123': {
         proveedor: {
           nombre_completo_proveedor: 'Suministros S.A.S.',
           tipo_persona: 'JURIDICA',
@@ -199,7 +199,7 @@ describe('MinutaService', () => {
           perfil_contratista: 'Técnico',
           proveedor_numero_documento: '1012345678',
         }),
-        'http://proveedores/contratistas?id=1012345678': {
+        'http://proveedores/v1/contratistas?id=1012345678': {
           proveedor: {
             nombre_completo_proveedor: 'Contratista Ficticio',
             tipo_persona: 'NATURAL',
