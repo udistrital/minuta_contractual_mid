@@ -82,8 +82,8 @@ describe('MinutaService', () => {
           ciudad_expedicion_documento: 'Tunja',
         },
       },
-      // ordenadores_supervisores_contratacion_mid va sin versión
-      'http://ordenadores/ordenadores/7': {
+      // ordenador_supervisor_mid (beego) publica sus rutas bajo /v1
+      'http://ordenadores/v1/ordenadores/7': {
         nombre_ordenador: 'Ordenador del Gasto',
         documento: '79111222',
         nombre_ciudad: 'Bogotá D.C.',
