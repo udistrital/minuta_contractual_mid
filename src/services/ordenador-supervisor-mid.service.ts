@@ -8,6 +8,7 @@ export class OrdenadorSupervisorMidService extends ServicioHttpBase {
     super(configService, {
       claveEntorno: 'ORDENADORES_SUPERVISORES_CONTRATACION_MID',
       nombre: 'ordenadores y supervisores',
+      version: 'v1',
     });
   }
 
