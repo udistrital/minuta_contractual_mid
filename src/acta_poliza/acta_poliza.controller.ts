@@ -7,7 +7,23 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { CONTRATO_ID_MAXIMO, ContratoIdPipe } from '../utils/contrato-id.pipe';
+import { PolizaIdOpcionalPipe } from '../utils/poliza-id.pipe';
 import { ActaPolizaService, FilaAmparoBorrador } from './acta_poliza.service';
+
+// Parámetro opcional poliza_id: el contrato puede tener varias pólizas (#351).
+const QUERY_POLIZA_ID = {
+  name: 'poliza_id',
+  required: false,
+  description:
+    'Id de la póliza del acta. Obligatorio si el contrato tiene varias pólizas activas; sin él, se usa la única póliza activa del contrato',
+  schema: {
+    type: 'integer',
+    format: 'int32',
+    minimum: 1,
+    maximum: CONTRATO_ID_MAXIMO,
+    example: 4472,
+  },
+} as const;
 
 @Controller('acta-poliza')
 export class ActaPolizaController {
@@ -23,6 +39,7 @@ export class ActaPolizaController {
     description: 'Id del contrato general',
     required: true,
   })
+  @ApiQuery(QUERY_POLIZA_ID)
   @ApiResponse({
     status: 200,
     description: 'Solicitud procesada correctamente',
@@ -30,9 +47,18 @@ export class ActaPolizaController {
   @ApiResponse({
     status: 400,
     description:
-      'Faltan datos obligatorios del acta o la póliza es inconsistente (lista en Message)',
+      'poliza_id inválido (HTTP 400), o faltan datos obligatorios del acta o la póliza es inconsistente (lista en Message)',
   })
-  @ApiResponse({ status: 404, description: 'Recurso no encontrado' })
+  @ApiResponse({
+    status: 404,
+    description:
+      'Recurso no encontrado: contrato, plantilla, o póliza inexistente, inactiva o de otro contrato',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'El contrato tiene varias pólizas activas y no se envió poliza_id',
+  })
   @ApiResponse({
     status: 500,
     description:
@@ -42,8 +68,15 @@ export class ActaPolizaController {
     status: 502,
     description: 'Servicio dependiente no disponible',
   })
-  async obtenerActaPoliza(@Param('id') id: number) {
-    return await this.actaPolizaService.obtenerActaPoliza(id);
+  async obtenerActaPoliza(
+    @Param('id') id: number,
+    @Query('poliza_id', PolizaIdOpcionalPipe) polizaId?: number,
+  ) {
+    return await this.actaPolizaService.obtenerActaPoliza(
+      id,
+      undefined,
+      polizaId,
+    );
   }
 
   @Post('contratos/borrador')
@@ -63,6 +96,7 @@ export class ActaPolizaController {
       example: 9001,
     },
   })
+  @ApiQuery(QUERY_POLIZA_ID)
   @ApiBody({
     schema: {
       example: {
@@ -82,16 +116,21 @@ export class ActaPolizaController {
   @ApiResponse({
     status: 201,
     description:
-      'Solicitud procesada; Status 200 borrador generado, 400 faltan datos obligatorios o la póliza es inconsistente (lista en Message), 404 recurso no encontrado, 500 falta configurar PLANTILLA_ACTA_POLIZA_ID, 502 servicio dependiente no disponible',
+      'Solicitud procesada; Status 200 borrador generado, 400 faltan datos obligatorios o la póliza es inconsistente (lista en Message), 404 recurso no encontrado (contrato, plantilla, o póliza inexistente, inactiva o de otro contrato), 409 el contrato tiene varias pólizas activas y falta poliza_id, 500 falta configurar PLANTILLA_ACTA_POLIZA_ID, 502 servicio dependiente no disponible',
   })
-  @ApiResponse({ status: 400, description: 'contrato_id ausente o inválido' })
+  @ApiResponse({
+    status: 400,
+    description: 'contrato_id ausente o inválido, o poliza_id inválido',
+  })
   async obtenerBorradorActaPoliza(
     @Query('contrato_id', ContratoIdPipe) contratoId: number,
     @Body() body: { amparos?: FilaAmparoBorrador[] },
+    @Query('poliza_id', PolizaIdOpcionalPipe) polizaId?: number,
   ) {
     return await this.actaPolizaService.obtenerActaPoliza(
       contratoId,
       Array.isArray(body?.amparos) ? body.amparos : [],
+      polizaId,
     );
   }
 }

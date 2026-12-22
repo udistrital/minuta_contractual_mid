@@ -32,6 +32,19 @@ export interface FilaAmparoBorrador {
   fecha_fin?: string;
 }
 
+// Respuesta de error del acta, en la misma forma que el resto de resultados
+interface ErrorActa {
+  Success: false;
+  Status: HttpStatus;
+  Message: string;
+}
+
+// Id de una llave foránea, venga como número o como objeto { id }
+const idDe = (valor: any): number | null => {
+  const id = valor && typeof valor === 'object' ? valor.id : valor;
+  return id === null || id === undefined ? null : Number(id);
+};
+
 // Un servicio del que depende el acta no respondió o respondió con error
 export class ServicioNoDisponibleError extends Error {
   constructor(public readonly servicio: string) {
@@ -95,7 +108,13 @@ export class ActaPolizaService {
   // Función general para el procesamiento del acta de aprobación de póliza.
   // Con `borrador` (filas de amparos aún sin registrar) se genera una vista
   // previa con esos valores, sin exigir que ya estén vinculados a la póliza.
-  async obtenerActaPoliza(idContrato: number, borrador?: FilaAmparoBorrador[]) {
+  // Con `polizaId` el acta sale de esa póliza (activa y del contrato); sin él,
+  // de la única póliza activa del contrato (#447: un contrato puede tener varias).
+  async obtenerActaPoliza(
+    idContrato: number,
+    borrador?: FilaAmparoBorrador[],
+    polizaId?: number,
+  ) {
     try {
       // Datos necesarios
       const contratoCrud = await this.obtenerContratoGeneralCrud(idContrato);
@@ -127,14 +146,9 @@ export class ActaPolizaService {
       }
 
       // Póliza y amparos vinculados
-      const poliza = await this.obtenerPoliza(idContrato);
-      if (!poliza) {
-        return {
-          Success: false,
-          Status: HttpStatus.NOT_FOUND,
-          Message: `Póliza no encontrada para el contrato`,
-        };
-      }
+      const seleccion = await this.obtenerPoliza(idContrato, polizaId);
+      if ('error' in seleccion) return seleccion.error;
+      const poliza = seleccion.poliza;
       const amparos = await this.obtenerAmparos(
         idContrato,
         poliza.id,
@@ -171,6 +185,10 @@ export class ActaPolizaService {
         poliza,
         amparos,
       );
+      // Con la póliza indicada, el borrador no admite amparos de otra póliza
+      if (polizaId && borrador) {
+        errores.push(...this.amparosDeOtraPoliza(amparos, poliza.id));
+      }
       if (errores.length > 0) {
         return {
           Success: false,
@@ -389,16 +407,78 @@ export class ActaPolizaService {
     return data?.Nombre || null;
   }
 
-  // Póliza activa asociada a un contrato general
-  private async obtenerPoliza(idContrato: number): Promise<any> {
-    const query = encodeURIComponent(
-      JSON.stringify({ contrato_general_id: idContrato, activo: true }),
+  // Póliza del acta. Con `polizaId`: esa póliza, si existe, está activa y es
+  // del contrato (si no, 404). Sin él: la única póliza activa del contrato; si
+  // tiene varias responde 409, porque no se sabe cuál firmar.
+  private async obtenerPoliza(
+    idContrato: number,
+    polizaId?: number,
+  ): Promise<{ poliza: any } | { error: ErrorActa }> {
+    const noEncontrada = (Message: string) => ({
+      error: { Success: false as const, Status: HttpStatus.NOT_FOUND, Message },
+    });
+
+    if (polizaId) {
+      const data = await this.consultarPolizas({ id: polizaId }, 1);
+      const poliza = Array.isArray(data) ? data[0] : null;
+      if (!poliza) return noEncontrada(`Póliza ${polizaId} no encontrada`);
+      if (idDe(poliza.contrato_general_id) !== Number(idContrato)) {
+        return noEncontrada(
+          `La póliza ${polizaId} no pertenece al contrato ${idContrato}`,
+        );
+      }
+      if (poliza.activo === false) {
+        return noEncontrada(`La póliza ${polizaId} no está activa`);
+      }
+      return { poliza };
+    }
+
+    const data = await this.consultarPolizas(
+      { contrato_general_id: idContrato, activo: true },
+      2,
     );
-    const data = await this.fetchData(
-      this.gestionContractualMid.get(`polizas?query=${query}&limit=1`),
+    const activas = Array.isArray(data) ? data : [];
+    if (activas.length === 0) {
+      return noEncontrada('Póliza no encontrada para el contrato');
+    }
+    if (activas.length > 1) {
+      return {
+        error: {
+          Success: false,
+          Status: HttpStatus.CONFLICT,
+          Message:
+            'El contrato tiene varias pólizas activas: indique la póliza del acta con el parámetro poliza_id',
+        },
+      };
+    }
+    return { poliza: activas[0] };
+  }
+
+  // Pólizas del MID con un filtro, en orden de id
+  private async consultarPolizas(
+    filtro: Record<string, unknown>,
+    limite: number,
+  ): Promise<any> {
+    const query = encodeURIComponent(JSON.stringify(filtro));
+    return this.fetchData(
+      this.gestionContractualMid.get(
+        `polizas?query=${query}&sortBy=id&orderBy=ASC&limit=${limite}`,
+      ),
       'gestion_contractual_mid (póliza)',
     );
-    return Array.isArray(data) ? data[0] : null;
+  }
+
+  // Amparos del borrador ya vinculados a una póliza distinta de la del acta
+  private amparosDeOtraPoliza(amparos: any[], polizaId: number): string[] {
+    return amparos
+      .filter((amparo) => {
+        const vinculada = idDe(amparo.poliza_id);
+        return vinculada !== null && vinculada !== Number(polizaId);
+      })
+      .map(
+        (amparo) =>
+          `amparo ${amparo.amparo || `id ${amparo.amparo_id}`} vinculado a otra póliza`,
+      );
   }
 
   // Amparos del contrato vinculados a la póliza (con nombre del amparo)
