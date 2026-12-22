@@ -124,6 +124,42 @@ El mid solo devuelve el PDF. La subida al gestor documental y el registro en `do
 
 Pendientes conocidos: el catálogo de aseguradoras está fijo en el código (`TODO(#360)`) y la plantilla real en `plantillas_crud` trae una variable vacía (`{{ }}`) en "PLAZO DE EJECUCIÓN", por lo que en local se usa un mock de `plantillas_crud`.
 
+### Reenvío del token y respuesta 401
+
+Un middleware global guarda el `Authorization` de cada petición entrante en un
+contexto propio de la petición (`AsyncLocalStorage`, en
+`src/contexto-solicitud`). `ServicioHttpBase` lo agrega solo a los servicios
+marcados con `reenviaToken: true`: `gestion_contractual_crud` y
+`gestion_contractual_mid`. El token se conserva en los reintentos y en las
+llamadas en paralelo, y no se mezcla entre peticiones simultáneas.
+
+- Si el consumidor pasa su propio `Authorization` en `headers`, ese tiene prioridad.
+- Si la petición llega sin token, no se agrega nada y el comportamiento es el de antes.
+- Parámetros, proveedores, ordenadores, cláusulas y plantillas no reciben el token.
+- El token no se escribe en logs, errores ni respuestas.
+
+Si `gestion_contractual_crud` o `gestion_contractual_mid` responden 401, la
+minuta y las actas responden HTTP 401 (antes: 502 en la minuta, y 200 o 201 con
+el error en el cuerpo en las actas):
+
+```json
+{
+  "Success": false,
+  "Status": 401,
+  "Message": "La solicitud no está autorizada en gestion_contractual_crud"
+}
+```
+
+Aplica en `GET /minutas/contratos/:id`, `GET /acta-poliza/contratos/:id`,
+`POST /acta-poliza/contratos/borrador`, `GET /acta-inicio/contratos/:id`,
+`POST /acta-inicio/contratos/previsualizacion`, `POST /acta-inicio/contratos/:id`
+y `GET /acta-inicio/:id`. Al generar el acta de inicio, si el acta ya se guardó y
+el cambio de estado recibe 401, la respuesta sigue siendo la de antes. Los demás
+errores no cambian.
+
+Pruebas: `src/contexto-solicitud/contexto-solicitud.spec.ts` y
+`test/reenvio-token.e2e-spec.ts`.
+
 ### Ejecución del Proyecto
 ```shell
 #1. Instalación del Gestor de Paquetes
