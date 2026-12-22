@@ -1,3 +1,4 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { RespuestaServicio } from './servicio-http.base';
 
 // Ayudas para los consumidores que manejan las fallas con try/catch.
@@ -31,3 +32,25 @@ export const validarRespuesta = <T = any>(
   }
   return respuesta.data as T;
 };
+
+// true si el servicio respondió 401: rechazó la autenticación de la solicitud.
+export const esRechazoDeAutenticacion = (error: unknown): boolean =>
+  error instanceof ErrorServicio && error.status === HttpStatus.UNAUTHORIZED;
+
+// Rechazo de autenticación de gestion_contractual_crud o gestion_contractual_mid
+// (#439): se responde 401 con el formato de la minuta, sin el cuerpo del
+// servicio ni el token.
+export class NoAutorizadoException extends HttpException {
+  constructor(servicio: string) {
+    const Message = `La solicitud no está autorizada en ${servicio}`;
+    super(
+      { Success: false, Status: HttpStatus.UNAUTHORIZED, Message },
+      HttpStatus.UNAUTHORIZED,
+    );
+    this.message = Message;
+  }
+}
+
+export const esNoAutorizado = (
+  error: unknown,
+): error is NoAutorizadoException => error instanceof NoAutorizadoException;

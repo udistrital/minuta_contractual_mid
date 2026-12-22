@@ -16,6 +16,9 @@ import {
 import { RespuestaServicio } from '../services/servicio-http.base';
 import {
   ErrorServicio,
+  NoAutorizadoException,
+  esNoAutorizado,
+  esRechazoDeAutenticacion,
   validarRespuesta,
 } from '../services/respuesta-servicio';
 import { GestionContractualCrudService } from '../services/gestion-contractual-crud.service';
@@ -76,6 +79,11 @@ export class ActaPolizaService {
       return data.Data;
     } catch (error: any) {
       if (error instanceof ServicioNoDisponibleError) throw error;
+      // Un 401 del CRUD o del MID sale como 401 (#439).
+      const autenticado = /^gestion_contractual_(crud|mid)\b/.exec(servicio);
+      if (autenticado && esRechazoDeAutenticacion(error)) {
+        throw new NoAutorizadoException(autenticado[0]);
+      }
       if (error instanceof ErrorServicio && error.status === 404) return null;
       throw new ServicioNoDisponibleError(servicio);
     }
@@ -214,6 +222,8 @@ export class ActaPolizaService {
         Data: pdf,
       };
     } catch (error: any) {
+      // El 401 sale como respuesta HTTP 401, no en el cuerpo de un 200 (#439).
+      if (esNoAutorizado(error)) throw error;
       if (error instanceof ServicioNoDisponibleError) {
         return {
           Success: false,

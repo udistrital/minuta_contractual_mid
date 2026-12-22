@@ -1,7 +1,12 @@
 import { Injectable, HttpStatus } from '@nestjs/common';
 import { camposPlantilla, plantillas, estiloEncabezadoPdf } from './conf';
 import { environment } from 'src/environments/environment';
-import { validarRespuesta } from '../services/respuesta-servicio';
+import {
+    NoAutorizadoException,
+    esNoAutorizado,
+    esRechazoDeAutenticacion,
+    validarRespuesta,
+} from '../services/respuesta-servicio';
 import { GestionContractualCrudService } from '../services/gestion-contractual-crud.service';
 import { GestionContractualMidService } from '../services/gestion-contractual-mid.service';
 import { ParametrosCrudService } from '../services/parametros-crud.service';
@@ -92,6 +97,8 @@ export class ActaInicioService {
                 },
             };
         } catch (error: any) {
+            // El 401 sale como respuesta HTTP 401 (#439).
+            if (esNoAutorizado(error)) throw error;
             return {
                 Success: false,
                 Status: error.response?.status || HttpStatus.INTERNAL_SERVER_ERROR,
@@ -302,6 +309,7 @@ export class ActaInicioService {
 
             return data.Data?.numero_documento;
         } catch (error) {
+            this.relanzarNoAutorizado(error, 'gestion_contractual_crud');
             return null;
         }
     }
@@ -336,6 +344,7 @@ export class ActaInicioService {
 
             return data.Data?.ordenador_argo_id;
         } catch (error) {
+            this.relanzarNoAutorizado(error, 'gestion_contractual_crud');
             return null;
         }
     }
@@ -400,6 +409,7 @@ export class ActaInicioService {
                     .sort((a, b) => b.id - a.id)[0] ?? null
             );
         } catch (error) {
+            this.relanzarNoAutorizado(error, 'gestion_contractual_crud');
             return null;
         }
     }
@@ -417,6 +427,7 @@ export class ActaInicioService {
 
             return data.Data;
         } catch (error) {
+            this.relanzarNoAutorizado(error, 'gestion_contractual_crud');
             return null;
         }
     }
@@ -434,6 +445,7 @@ export class ActaInicioService {
 
             return data.Data;
         } catch (error) {
+            this.relanzarNoAutorizado(error, 'gestion_contractual_mid');
             return null;
         }
     }
@@ -795,7 +807,8 @@ export class ActaInicioService {
 
     // Cambiar el estado del contrato a "En ejecución"
     async registrarEstado(idContrato: number, estadoActual: any, entrada: GenerarActaInicioDto) {
-        return this.enviar('post', this.gestionContractualCrud, 'estados-contrato', {
+        // El acta ya quedó guardada: un 401 aquí sigue como hoy (500 en el cuerpo).
+        return this.enviarSinCortar('post', this.gestionContractualCrud, 'estados-contrato', {
             contrato_general_id: Number(idContrato),
             usuario_id: entrada.usuario_id,
             usuario_rol: entrada.usuario_rol,
@@ -813,7 +826,8 @@ export class ActaInicioService {
                 return data.Success === false ? null : data.Data;
             }
             return data ?? null;
-        } catch {
+        } catch (error) {
+            this.relanzarNoAutorizado(error, this.nombreConToken(servicio));
             return null;
         }
     }
@@ -823,8 +837,33 @@ export class ActaInicioService {
         try {
             const data = validarRespuesta(await servicio[metodo]<any>(ruta, body));
             return data && typeof data === 'object' && 'Data' in data ? data.Data : data;
-        } catch {
+        } catch (error) {
+            this.relanzarNoAutorizado(error, this.nombreConToken(servicio));
             return null;
+        }
+    }
+
+    // Servicio que recibe el token del usuario (#439), o null si es otro.
+    private nombreConToken(servicio: unknown): string | null {
+        if (servicio === this.gestionContractualCrud) return 'gestion_contractual_crud';
+        if (servicio === this.gestionContractualMid) return 'gestion_contractual_mid';
+        return null;
+    }
+
+    // Un 401 del CRUD o del MID sale como 401 (#439); lo demás sigue igual.
+    private relanzarNoAutorizado(error: unknown, servicio: string | null): void {
+        if (servicio && esRechazoDeAutenticacion(error)) {
+            throw new NoAutorizadoException(servicio);
+        }
+    }
+
+    // Como enviar, pero un 401 devuelve null en lugar de cortar la solicitud.
+    async enviarSinCortar(metodo: 'post' | 'put', servicio: ServicioEscritura, ruta: string, body: any): Promise<any> {
+        try {
+            return await this.enviar(metodo, servicio, ruta, body);
+        } catch (error) {
+            if (esNoAutorizado(error)) return null;
+            throw error;
         }
     }
 }
