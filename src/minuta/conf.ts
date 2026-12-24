@@ -35,6 +35,7 @@ export const plantillas: any = {
 // servicios (src/services).
 export const RECURSOS_CRUD = {
   ordenador: 'ordenadores',
+  supervisor: 'supervisores',
   especificacionTecnica: 'especificaciones-tecnicas',
   disponibilidadPresupuestal: 'disponibilidades-presupuestales',
 } as const;
