@@ -5,10 +5,6 @@ import axios from 'axios';
 import { ActaPolizaService } from './acta_poliza.service';
 import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
 
-// Acta por póliza (udistrital/argo_documentacion#447): un contrato puede tener
-// varias pólizas (#351). Con poliza_id el acta sale de esa póliza; sin él, de
-// la única póliza activa, o 409 si hay varias.
-
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
@@ -63,7 +59,7 @@ const amparos = [
   amparo(44722, 4472, 3000000),
 ];
 
-// Pólizas guardadas: el mock responde al filtro `query` como el MID
+// El mock responde al filtro `query` como el MID.
 let polizas: any[];
 let urlsPolizas: string[];
 
@@ -103,7 +99,6 @@ function mockServicios(opciones: { contrato?: any } = {}) {
     .mockResolvedValueOnce(ok('PDF_BASE64'));
 }
 
-// Datos que se enviaron a la plantilla
 const datosActa = () => (mockedAxios.post.mock.calls[0][1] as any).data;
 
 describe('ActaPolizaService: acta por póliza (#447)', () => {
