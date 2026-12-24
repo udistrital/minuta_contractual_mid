@@ -32,7 +32,6 @@ export interface FilaAmparoBorrador {
   fecha_fin?: string;
 }
 
-// Respuesta de error del acta, en la misma forma que el resto de resultados
 interface ErrorActa {
   Success: false;
   Status: HttpStatus;
@@ -108,8 +107,6 @@ export class ActaPolizaService {
   // Función general para el procesamiento del acta de aprobación de póliza.
   // Con `borrador` (filas de amparos aún sin registrar) se genera una vista
   // previa con esos valores, sin exigir que ya estén vinculados a la póliza.
-  // Con `polizaId` el acta sale de esa póliza (activa y del contrato); sin él,
-  // de la única póliza activa del contrato (#447: un contrato puede tener varias).
   async obtenerActaPoliza(
     idContrato: number,
     borrador?: FilaAmparoBorrador[],
@@ -185,7 +182,6 @@ export class ActaPolizaService {
         poliza,
         amparos,
       );
-      // Con la póliza indicada, el borrador no admite amparos de otra póliza
       if (polizaId && borrador) {
         errores.push(...this.amparosDeOtraPoliza(amparos, poliza.id));
       }
@@ -407,9 +403,6 @@ export class ActaPolizaService {
     return data?.Nombre || null;
   }
 
-  // Póliza del acta. Con `polizaId`: esa póliza, si existe, está activa y es
-  // del contrato (si no, 404). Sin él: la única póliza activa del contrato; si
-  // tiene varias responde 409, porque no se sabe cuál firmar.
   private async obtenerPoliza(
     idContrato: number,
     polizaId?: number,
@@ -454,7 +447,6 @@ export class ActaPolizaService {
     return { poliza: activas[0] };
   }
 
-  // Pólizas del MID con un filtro, en orden de id
   private async consultarPolizas(
     filtro: Record<string, unknown>,
     limite: number,
@@ -468,7 +460,6 @@ export class ActaPolizaService {
     );
   }
 
-  // Amparos del borrador ya vinculados a una póliza distinta de la del acta
   private amparosDeOtraPoliza(amparos: any[], polizaId: number): string[] {
     return amparos
       .filter((amparo) => {

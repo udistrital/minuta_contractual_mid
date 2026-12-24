@@ -10,7 +10,6 @@ import { CONTRATO_ID_MAXIMO, ContratoIdPipe } from '../utils/contrato-id.pipe';
 import { PolizaIdOpcionalPipe } from '../utils/poliza-id.pipe';
 import { ActaPolizaService, FilaAmparoBorrador } from './acta_poliza.service';
 
-// Parámetro opcional poliza_id: el contrato puede tener varias pólizas (#351).
 const QUERY_POLIZA_ID = {
   name: 'poliza_id',
   required: false,
