@@ -37,8 +37,8 @@ export const validarRespuesta = <T = any>(
 export const esRechazoDeAutenticacion = (error: unknown): boolean =>
   error instanceof ErrorServicio && error.status === HttpStatus.UNAUTHORIZED;
 
-// Rechazo de autenticación de gestion_contractual_crud o gestion_contractual_mid
-// (#439): se responde 401 con el formato de la minuta, sin el cuerpo del
+// Rechazo de autenticación de gestion_contractual_crud o gestion_contractual_mid:
+// se responde 401 con el formato de la minuta, sin el cuerpo del
 // servicio ni el token.
 export class NoAutorizadoException extends HttpException {
   constructor(servicio: string) {

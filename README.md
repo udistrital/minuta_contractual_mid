@@ -134,13 +134,12 @@ marcados con `reenviaToken: true`: `gestion_contractual_crud` y
 llamadas en paralelo, y no se mezcla entre peticiones simultáneas.
 
 - Si el consumidor pasa su propio `Authorization` en `headers`, ese tiene prioridad.
-- Si la petición llega sin token, no se agrega nada y el comportamiento es el de antes.
+- Si la petición llega sin token, no se agrega nada.
 - Parámetros, proveedores, ordenadores, cláusulas y plantillas no reciben el token.
 - El token no se escribe en logs, errores ni respuestas.
 
 Si `gestion_contractual_crud` o `gestion_contractual_mid` responden 401, la
-minuta y las actas responden HTTP 401 (antes: 502 en la minuta, y 200 o 201 con
-el error en el cuerpo en las actas):
+minuta y las actas responden HTTP 401:
 
 ```json
 {
@@ -154,8 +153,7 @@ Aplica en `GET /minutas/contratos/:id`, `GET /acta-poliza/contratos/:id`,
 `POST /acta-poliza/contratos/borrador`, `GET /acta-inicio/contratos/:id`,
 `POST /acta-inicio/contratos/previsualizacion`, `POST /acta-inicio/contratos/:id`
 y `GET /acta-inicio/:id`. Al generar el acta de inicio, si el acta ya se guardó y
-el cambio de estado recibe 401, la respuesta sigue siendo la de antes. Los demás
-errores no cambian.
+el cambio de estado recibe 401, la respuesta trae `Status` 500 y el acta en `Data`.
 
 Pruebas: `src/contexto-solicitud/contexto-solicitud.spec.ts` y
 `test/reenvio-token.e2e-spec.ts`.

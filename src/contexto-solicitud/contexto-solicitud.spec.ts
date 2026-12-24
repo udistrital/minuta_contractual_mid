@@ -12,7 +12,7 @@ const TOKEN_B = 'Bearer ficticio-b';
 const esperar = (ms: number) =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
-describe('Contexto de la solicitud (#439)', () => {
+describe('Contexto de la solicitud', () => {
   describe('leerAuthorization', () => {
     it.each([
       [{ authorization: TOKEN_A }, TOKEN_A],
@@ -89,7 +89,7 @@ describe('Contexto de la solicitud (#439)', () => {
       expect(visto).toBe(TOKEN_A);
     });
 
-    it('sin Authorization sigue la cadena sin token y sin rechazar', () => {
+    it('sin Authorization continúa la cadena sin token y sin rechazar', () => {
       const next = jest.fn(() => authorizationDeLaSolicitud());
       middleware.use({ headers: {} } as any, {} as any, next);
       expect(next).toHaveBeenCalledTimes(1);

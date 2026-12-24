@@ -31,7 +31,7 @@ export interface ConfiguracionServicio {
   version?: string;
   // Tiempo máximo de espera en ms. Sin valor, el de axios (sin límite).
   timeout?: number;
-  // Reenvía el Authorization de la petición en curso (#439). Por defecto no se
+  // Reenvía el Authorization de la petición en curso. Por defecto no se
   // reenvía; un Authorization pasado en opciones.headers tiene prioridad.
   reenviaToken?: boolean;
 }

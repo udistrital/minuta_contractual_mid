@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { IncomingHttpHeaders } from 'http';
 
 // Datos de la petición en curso que la capa de servicios necesita sin
-// recibirlos por parámetro. Hoy solo el Authorization del usuario, para
-// reenviarlo a los servicios marcados con reenviaToken.
+// recibirlos por parámetro: el Authorization del usuario, que se reenvía a
+// los servicios marcados con reenviaToken.
 export interface ContextoSolicitud {
   readonly authorization?: string;
 }

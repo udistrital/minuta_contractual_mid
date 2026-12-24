@@ -8,7 +8,7 @@ export class GestionContractualMidService extends ServicioHttpBase {
     super(configService, {
       claveEntorno: 'GESTION_CONTRACTUAL_MID',
       nombre: 'gestión contractual mid',
-      // El MID recibe el token del usuario para reenviarlo al CRUD (#439).
+      // El MID recibe el token del usuario para reenviarlo al CRUD.
       reenviaToken: true,
     });
   }

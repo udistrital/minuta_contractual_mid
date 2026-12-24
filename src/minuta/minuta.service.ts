@@ -50,7 +50,7 @@ export const SERVICIOS_MINUTA = {
   renderizadoPdf: 'plantillas_mid (paso 2: PDF)',
 } as const;
 
-// Servicios que reciben el token del usuario: su 401 sale como 401 (#439).
+// Servicios que reciben el token del usuario: su 401 sale como 401.
 const SERVICIOS_CON_TOKEN: string[] = [
   SERVICIOS_MINUTA.crud,
   SERVICIOS_MINUTA.mid,

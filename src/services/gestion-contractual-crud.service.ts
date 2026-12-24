@@ -9,7 +9,7 @@ export class GestionContractualCrudService extends ServicioHttpBase {
       claveEntorno: 'GESTION_CONTRACTUAL_CRUD',
       nombre: 'gestión contractual',
       version: 'v1',
-      // El CRUD recibe el token del usuario para su auditoría (#439).
+      // El CRUD recibe el token del usuario para su auditoría.
       reenviaToken: true,
     });
   }

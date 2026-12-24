@@ -12,7 +12,7 @@ import {
 } from './../src/services/respuesta-servicio';
 import { GestionContractualCrudService } from './../src/services/gestion-contractual-crud.service';
 
-// #439: e2e con el AppModule real (incluye el middleware del contexto) y los
+// e2e con el AppModule real (incluye el middleware del contexto) y los
 // servicios externos simulados con un adaptador de axios. Tokens ficticios.
 const TOKEN_A = 'Bearer ficticio-a';
 const TOKEN_B = 'Bearer ficticio-b';
@@ -67,7 +67,7 @@ const noAutorizado = (servicio: string) => ({
   Message: `La solicitud no está autorizada en ${servicio}`,
 });
 
-describe('#439: reenvío del token y 401 del CRUD o del MID (e2e)', () => {
+describe('Reenvío del token y 401 del CRUD o del MID (e2e)', () => {
   let app: INestApplication;
   const adaptadorOriginal = axios.defaults.adapter;
   const entornoPrevio = { ...process.env };
@@ -144,7 +144,7 @@ describe('#439: reenvío del token y 401 del CRUD o del MID (e2e)', () => {
       expect(otros.every((l) => l.authorization === undefined)).toBe(true);
     });
 
-    it('sin token: nadie recibe Authorization y la respuesta es la de hoy', async () => {
+    it('sin token: nadie recibe Authorization y la respuesta no es 401', async () => {
       ruteador = minutaBase;
 
       const respuesta = await request(app.getHttpServer()).get(
@@ -304,7 +304,7 @@ describe('#439: reenvío del token y 401 del CRUD o del MID (e2e)', () => {
       expect(llamadas.map((l) => l.metodo)).toEqual(['post']);
     });
 
-    it('#17 acta de inicio: un 401 al registrar el estado, con el acta ya guardada, sigue como hoy', async () => {
+    it('#17 acta de inicio: un 401 al registrar el estado, con el acta ya guardada, devuelve null sin cortar la solicitud', async () => {
       ruteador = (url) => (esServicio(url, 'crud') ? R401 : OK());
       const servicio = app.get(ActaInicioService);
 
@@ -316,8 +316,8 @@ describe('#439: reenvío del token y 401 del CRUD o del MID (e2e)', () => {
     });
   });
 
-  describe('los demás errores no cambian', () => {
-    it('minuta: 500 del CRUD sigue en 502', async () => {
+  describe('otros errores', () => {
+    it('minuta: 500 del CRUD responde 502', async () => {
       ruteador = (url, m) =>
         esServicio(url, 'crud') ? R500 : minutaBase(url, m);
 
@@ -328,7 +328,7 @@ describe('#439: reenvío del token y 401 del CRUD o del MID (e2e)', () => {
       expect(respuesta.status).toBe(502);
     });
 
-    it('acta de póliza: 500 del CRUD sigue en 200 con Status 502 en el cuerpo', async () => {
+    it('acta de póliza: 500 del CRUD responde 200 con Status 502 en el cuerpo', async () => {
       ruteador = (url) => (esServicio(url, 'crud') ? R500 : OK());
 
       const respuesta = await request(app.getHttpServer())

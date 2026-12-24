@@ -97,7 +97,6 @@ export class ActaInicioService {
                 },
             };
         } catch (error: any) {
-            // El 401 sale como respuesta HTTP 401 (#439).
             if (esNoAutorizado(error)) throw error;
             return {
                 Success: false,
@@ -807,7 +806,7 @@ export class ActaInicioService {
 
     // Cambiar el estado del contrato a "En ejecución"
     async registrarEstado(idContrato: number, estadoActual: any, entrada: GenerarActaInicioDto) {
-        // El acta ya quedó guardada: un 401 aquí sigue como hoy (500 en el cuerpo).
+        // Un 401 no corta la solicitud: el acta ya está guardada.
         return this.enviarSinCortar('post', this.gestionContractualCrud, 'estados-contrato', {
             contrato_general_id: Number(idContrato),
             usuario_id: entrada.usuario_id,
@@ -843,14 +842,14 @@ export class ActaInicioService {
         }
     }
 
-    // Servicio que recibe el token del usuario (#439), o null si es otro.
+    // Nombre del servicio que recibe el token del usuario, o null si es otro.
     private nombreConToken(servicio: unknown): string | null {
         if (servicio === this.gestionContractualCrud) return 'gestion_contractual_crud';
         if (servicio === this.gestionContractualMid) return 'gestion_contractual_mid';
         return null;
     }
 
-    // Un 401 del CRUD o del MID sale como 401 (#439); lo demás sigue igual.
+    // Relanza como NoAutorizadoException el 401 del CRUD o del MID.
     private relanzarNoAutorizado(error: unknown, servicio: string | null): void {
         if (servicio && esRechazoDeAutenticacion(error)) {
             throw new NoAutorizadoException(servicio);
