@@ -8,6 +8,9 @@ import { formatearFechaEnEspanol, formatearValorPesos } from './formatos';
 import { RespuestaServicio } from '../services/servicio-http.base';
 import {
   ErrorServicio,
+  NoAutorizadoException,
+  esNoAutorizado,
+  esRechazoDeAutenticacion,
   validarRespuesta,
 } from '../services/respuesta-servicio';
 import { GestionContractualCrudService } from '../services/gestion-contractual-crud.service';
@@ -47,6 +50,12 @@ export const SERVICIOS_MINUTA = {
   renderizadoPdf: 'plantillas_mid (paso 2: PDF)',
 } as const;
 
+// Servicios que reciben el token del usuario: su 401 sale como 401.
+const SERVICIOS_CON_TOKEN: string[] = [
+  SERVICIOS_MINUTA.crud,
+  SERVICIOS_MINUTA.mid,
+];
+
 @Injectable()
 export class MinutaService {
   constructor(
@@ -75,6 +84,12 @@ export class MinutaService {
       return data.Data;
     } catch (error: any) {
       if (error instanceof ServicioNoDisponibleError) throw error;
+      if (
+        esRechazoDeAutenticacion(error) &&
+        SERVICIOS_CON_TOKEN.includes(servicio)
+      ) {
+        throw new NoAutorizadoException(servicio);
+      }
       if (
         error instanceof ErrorServicio &&
         error.status === HttpStatus.NOT_FOUND
@@ -218,6 +233,9 @@ export class MinutaService {
 
       return this.respuesta(HttpStatus.OK, 'Minuta generada exitosamente', pdf);
     } catch (error: any) {
+      if (esNoAutorizado(error)) {
+        return this.respuesta(HttpStatus.UNAUTHORIZED, error.message);
+      }
       if (error instanceof ServicioNoDisponibleError) {
         return this.respuesta(HttpStatus.BAD_GATEWAY, error.message);
       }

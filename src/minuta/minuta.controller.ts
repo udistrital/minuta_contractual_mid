@@ -81,6 +81,11 @@ export class MinutaController {
       Message: 'Error al generar la minuta',
     },
   })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
+  })
   async obtenerMinuta(
     @Param('id') id: string,
     @Res({ passthrough: true }) res: Response,
