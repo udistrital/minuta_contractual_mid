@@ -186,6 +186,7 @@ export class MinutaService {
         contratista,
         unidadPlazo,
         disponibilidades,
+        supervisor,
       ] = await Promise.all([
         this.obtenerVigencia(contratoMid.vigencia_id),
         this.obtenerOrdenadorArgoId(id),
@@ -194,6 +195,7 @@ export class MinutaService {
         this.obtenerContratista(contratoMid.proveedor_numero_documento),
         this.obtenerUnidadPlazo(contratoMid.unidad_ejecucion_id),
         this.obtenerDisponibilidades(id),
+        this.obtenerSupervisor(id),
       ]);
       const ordenador = await this.obtenerOrdenador(ordenadorArgoId);
 
@@ -221,6 +223,7 @@ export class MinutaService {
         clausulas,
         unidadPlazo,
         disponibilidades,
+        supervisor,
       });
 
       const html = await this.renderizarHTML(plantilla_id, datosIniciales);
@@ -333,6 +336,7 @@ export class MinutaService {
       valorTexto: tieneValor
         ? numeroALetras(Number(valor_pesos)).toUpperCase()
         : '',
+      supervisor: data.supervisor || '',
       numero_cdp_id: cdps.map((cdp) => cdp.numero_cdp_id).join(', '),
       vigencia_cdp: [...new Set(cdps.map((cdp) => cdp.vigencia_cdp))]
         .filter((vigencia) => vigencia !== '')
@@ -484,6 +488,61 @@ export class MinutaService {
       ),
       SERVICIOS_MINUTA.crud,
     );
+  }
+
+  // Cargo de los supervisores del contrato para {{supervisor}} ("estará a
+  // cargo de...", "por el cargo de..."). El CRUD guarda el documento de cada
+  // supervisor; el cargo sale de ordenador_supervisor_mid. Una persona repetida
+  // cuenta una sola vez y varios cargos se unen con "y". Vacío si no hay
+  // supervisor registrado o el MID no lo encuentra (no es obligatorio).
+  private async obtenerSupervisor(idContrato: number): Promise<string> {
+    const query = `query=contrato_general_id.id:${idContrato},activo:true&sortby=id&order=asc&limit=0`;
+    const supervisores = await this.fetchData(
+      this.gestionContractualCrud.get(`${RECURSOS_CRUD.supervisor}/?${query}`),
+      SERVICIOS_MINUTA.crud,
+    );
+    if (!Array.isArray(supervisores)) return '';
+    const documentos = [
+      ...new Set(
+        supervisores
+          .map((supervisor) => String(supervisor?.documento ?? '').trim())
+          .filter((documento) => documento !== ''),
+      ),
+    ];
+    const cargos = await Promise.all(
+      documentos.map((documento) => this.obtenerCargoSupervisor(documento)),
+    );
+    return this.unirConY([...new Set(cargos.filter(Boolean))]);
+  }
+
+  // Cargo de la franja vigente del supervisor o, si no hay una vigente, de la
+  // más reciente (ordenador_supervisor_mid devuelve todas sus franjas)
+  private async obtenerCargoSupervisor(documento: string): Promise<string> {
+    const franjas = await this.fetchData(
+      this.ordenadorSupervisorMid.get(
+        `supervisores/documento/${encodeURIComponent(documento)}`,
+      ),
+      SERVICIOS_MINUTA.ordenadores,
+    );
+    if (!Array.isArray(franjas)) return '';
+    const conCargo = franjas.filter((franja) =>
+      String(franja?.cargo ?? '').trim(),
+    );
+    const inicio = (franja: any) =>
+      String(franja?.fecha_inicio ?? '').slice(0, 10);
+    const [franja] = [...conCargo].sort(
+      (a, b) =>
+        Number(String(b?.estado) === 'true') -
+          Number(String(a?.estado) === 'true') ||
+        inicio(b).localeCompare(inicio(a)),
+    );
+    return franja ? String(franja.cargo).trim() : '';
+  }
+
+  // "A", "A y B", "A, B y C"
+  private unirConY(valores: string[]): string {
+    if (valores.length <= 1) return valores[0] ?? '';
+    return `${valores.slice(0, -1).join(', ')} y ${valores[valores.length - 1]}`;
   }
 
   // Información del contratista (Persona natural) o contratista y representante (Persona juridica)
