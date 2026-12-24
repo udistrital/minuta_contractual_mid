@@ -40,3 +40,24 @@ export function formatearValorPesos(valor: unknown): string {
     maximumFractionDigits: decimales,
   }).format(redondeado);
 }
+
+// Unidad según tipo_valor_amparo_id: 1 y 2 del MF; 6708 y 6709 de Parámetros (tipo 131).
+const UNIDAD_SUFICIENCIA: Record<number, 'SMLV' | '%'> = {
+  1: 'SMLV',
+  2: '%',
+  6708: 'SMLV',
+  6709: '%',
+};
+
+// Suficiencia del amparo: "20%" o "2 SMLV"; sin unidad conocida, solo el número.
+export function formatearSuficiencia(
+  suficiencia: unknown,
+  tipoValorId: unknown,
+): string {
+  const numero = formatearValorPesos(suficiencia);
+  if (!numero) return '';
+  const unidad = UNIDAD_SUFICIENCIA[Number(tipoValorId)];
+  if (unidad === '%') return `${numero}%`;
+  if (unidad === 'SMLV') return `${numero} SMLV`;
+  return numero;
+}

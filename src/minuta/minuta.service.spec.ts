@@ -190,7 +190,7 @@ describe('MinutaService', () => {
       });
     });
 
-    it('persona natural sin perfil profesional y sin póliza: sin representante, especificaciones ni amparos', async () => {
+    it('persona natural sin perfil profesional: sin representante ni especificaciones', async () => {
       responderGet({
         ...rutasCompletas({
           ...contratoOrdenCompra,
@@ -220,7 +220,6 @@ describe('MinutaService', () => {
       expect(data.contratista_tipo_persona).toBe('NATURAL');
       expect(data).not.toHaveProperty('representante_nombre');
       expect(data).not.toHaveProperty('especificaciones');
-      expect(data).not.toHaveProperty('amparos');
     });
 
     it('un error inesperado responde 500 sin tomar el estado del error', async () => {

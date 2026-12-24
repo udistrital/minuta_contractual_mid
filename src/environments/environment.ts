@@ -3,6 +3,10 @@ export const environment = {
     RECTORIA: 6818,
     IDEXUD: 6819,
   },
+  TIPOS_DE_COMPROMISO: {
+    ORDEN: 6534,
+    CONTRATO: 6535,
+  },
   TIPOS_DE_CONTRATO: {
     ORDEN_DE_SERVICIO: 6537,
     ORDEN_DE_COMPRA: 6538,
