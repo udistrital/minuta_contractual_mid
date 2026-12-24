@@ -28,6 +28,10 @@ const URL = {
     `http://crud/v1/especificaciones-tecnicas/?query=contrato_general_id.id:${id},activo:true&limit=0`,
   disponibilidades: (id: number) =>
     `http://crud/v1/disponibilidades-presupuestales/?query=contrato_general_id.id:${id},activo:true&limit=0`,
+  supervisores: (id: number) =>
+    `http://crud/v1/supervisores/?query=contrato_general_id.id:${id},activo:true&sortby=id&order=asc&limit=0`,
+  supervisorDocumento: (doc: string) =>
+    `http://ordenadores/v1/supervisores/documento/${doc}`,
   vigencia: (id: number) => `http://parametros/v1/parametro/${id}`,
   unidadPlazo: (id: number) => `http://parametros/v1/parametro/${id}`,
   contratista: (doc: string) => `http://proveedores/v1/contratistas?id=${doc}`,
@@ -134,6 +138,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     [URL.contratista(contrato.proveedor_numero_documento)]: () => ok(proveedor),
     [URL.ordenadorArgo(55)]: () => ok(ordenadorArgo),
     [URL.disponibilidades(contrato.id)]: () => ok([]),
+    [URL.supervisores(contrato.id)]: () => ok([]),
   });
 
   const responder =
@@ -751,6 +756,171 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
 
       expect(datosRenderizados().fecha_suscripcion_estudios).toBe(
         MARCADOR_FALTANTE,
+      );
+    });
+  });
+  describe('supervisor de la cláusula de supervisión ({{supervisor}})', () => {
+    // Franjas ficticias como las devuelve ordenador_supervisor_mid
+    const franja = (cargo: string, fecha_inicio: string, estado = 'false') => ({
+      cargo,
+      fecha_inicio: `${fecha_inicio}+00:00`,
+      estado,
+      nombre: 'SUPERVISOR FICTICIO',
+      documento: '0',
+    });
+    const conSupervisores = (
+      supervisores: any[],
+      franjas: Record<string, Respuesta>,
+    ) => {
+      rutasGet[URL.supervisores(1)] = () => ok(supervisores);
+      for (const [doc, respuesta] of Object.entries(franjas)) {
+        rutasGet[URL.supervisorDocumento(doc)] = respuesta;
+      }
+    };
+    const urlsGet = () => get.mock.calls.map(([url]) => url);
+
+    it('envía el cargo de la franja más reciente cuando ninguna está vigente', async () => {
+      conSupervisores([{ id: 5, documento: 11111111, dependencia_id: 95 }], {
+        '11111111': () =>
+          ok([
+            franja('JEFE OFICINA FICTICIA', '2021-10-26'),
+            franja('JEFE OFICINA FICTICIA DOS', '2024-01-31'),
+            franja('ASESOR FICTICIO', '2023-07-06'),
+          ]),
+      });
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().supervisor).toBe('JEFE OFICINA FICTICIA DOS');
+    });
+
+    it('prefiere la franja vigente aunque haya otra más reciente', async () => {
+      conSupervisores([{ id: 5, documento: 11111111 }], {
+        '11111111': () =>
+          ok([
+            franja('CARGO VIGENTE', '2020-01-01', 'true'),
+            franja('CARGO ANTERIOR', '2024-01-31'),
+          ]),
+      });
+
+      await service.obtenerMinuta(1);
+
+      expect(datosRenderizados().supervisor).toBe('CARGO VIGENTE');
+    });
+
+    it('dos supervisores: cargos unidos con "y" en el orden del CRUD', async () => {
+      conSupervisores(
+        [
+          { id: 7, documento: 22222222 },
+          { id: 8, documento: 11111111 },
+        ],
+        {
+          '22222222': () => ok([franja('CARGO UNO', '2024-01-01')]),
+          '11111111': () => ok([franja('CARGO DOS', '2024-01-01')]),
+        },
+      );
+
+      await service.obtenerMinuta(1);
+
+      expect(datosRenderizados().supervisor).toBe('CARGO UNO y CARGO DOS');
+    });
+
+    it('la misma persona como supervisor 1 y 2 sale una sola vez', async () => {
+      conSupervisores(
+        [
+          { id: 7, documento: 11111111 },
+          { id: 8, documento: 11111111 },
+        ],
+        { '11111111': () => ok([franja('CARGO UNO', '2024-01-01')]) },
+      );
+
+      await service.obtenerMinuta(1);
+
+      expect(datosRenderizados().supervisor).toBe('CARGO UNO');
+      expect(
+        urlsGet().filter((u) => u === URL.supervisorDocumento('11111111')),
+      ).toHaveLength(1);
+    });
+
+    it('sin supervisor registrado va vacío, no consulta el MID y la minuta se genera', async () => {
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().supervisor).toBe('');
+      expect(urlsGet().some((u) => u.includes('supervisores/documento'))).toBe(
+        false,
+      );
+    });
+
+    it('supervisor sin documento o sin franjas en el MID (404): vacío', async () => {
+      conSupervisores(
+        [
+          { id: 7, documento: null },
+          { id: 8, documento: 33333333 },
+        ],
+        {
+          '33333333': () => {
+            throw noEncontrado();
+          },
+        },
+      );
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().supervisor).toBe('');
+    });
+
+    it('502 si ordenador_supervisor_mid falla al consultar el supervisor', async () => {
+      conSupervisores([{ id: 7, documento: 11111111 }], {
+        '11111111': () => {
+          throw error500();
+        },
+      });
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r).toEqual({
+        Success: false,
+        Status: 502,
+        Message: 'Servicio no disponible: ordenador_supervisor_mid',
+      });
+      expect(post).not.toHaveBeenCalled();
+    });
+
+    it('502 si el CRUD falla al consultar los supervisores', async () => {
+      rutasGet[URL.supervisores(1)] = () => {
+        throw caido();
+      };
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(502);
+      expect(r.Message).toBe(
+        'Servicio no disponible: gestion_contractual_crud',
+      );
+    });
+
+    it('no cambia el plazo: plazo_ejecucion sigue con su unidad', async () => {
+      rutasGet[URL.contrato(1)] = () =>
+        ok({
+          ...contratoServicios(),
+          plazo_ejecucion: 10,
+          unidad_ejecucion_id: 9100,
+        });
+      rutasGet[URL.unidadPlazo(9100)] = () => ok({ Id: 9100, Nombre: 'MESES' });
+      conSupervisores([{ id: 7, documento: 11111111 }], {
+        '11111111': () => ok([franja('CARGO UNO', '2024-01-01')]),
+      });
+
+      await service.obtenerMinuta(1);
+
+      expect(datosRenderizados()).toEqual(
+        expect.objectContaining({
+          plazo_ejecucion: '10 MESES',
+          supervisor: 'CARGO UNO',
+        }),
       );
     });
   });
