@@ -37,6 +37,7 @@ const URL = {
   contratista: (doc: string) => `http://proveedores/v1/contratistas?id=${doc}`,
   ordenadorArgo: (id: number) => `http://ordenadores/v1/ordenadores/${id}`,
   clausulas: (id: number) => `http://clausulas/v1/contratos/${id}`,
+  amparos: (id: number) => `http://mid/amparos-contratos/${id}`,
   html: 'http://plantillas/v1/plantilla/renderizar-html',
   pdf: 'http://plantillas/v1/plantilla/renderizar-pdf',
 };
@@ -139,6 +140,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     [URL.ordenadorArgo(55)]: () => ok(ordenadorArgo),
     [URL.disponibilidades(contrato.id)]: () => ok([]),
     [URL.supervisores(contrato.id)]: () => ok([]),
+    [URL.amparos(contrato.id)]: () => ok([]),
   });
 
   const responder =
@@ -922,6 +924,109 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
           supervisor: 'CARGO UNO',
         }),
       );
+    });
+  });
+
+  describe('amparos de la cláusula de garantías ({{amparos}})', () => {
+    const amparo = (id: number, extra: any) => ({
+      id,
+      amparo: `Amparo ficticio ${id}`,
+      amparo_id: 6600 + id,
+      descripcion: `Descripción ${id}`,
+      activo: true,
+      ...extra,
+    });
+
+    it('en un Contrato los trae aunque aplica_poliza venga en null, con nombre, suficiencia y descripción', async () => {
+      rutasGet = {
+        ...rutasContrato(
+          { ...contratoServicios(), aplica_poliza: null },
+          proveedorNatural,
+        ),
+        [URL.amparos(1)]: () =>
+          ok([
+            amparo(1, { suficiencia: 20, tipo_valor_amparo_id: 2 }),
+            amparo(2, { suficiencia: 2, tipo_valor_amparo_id: 1 }),
+            amparo(3, {
+              suficiencia: 10,
+              tipo_valor_amparo_id: 2,
+              activo: false,
+            }),
+            amparo(4, { suficiencia: 1.5, tipo_valor_amparo_id: 6708 }),
+          ]),
+      };
+
+      expect((await service.obtenerMinuta(1)).Status).toBe(200);
+
+      expect(datosRenderizados().amparos).toEqual([
+        {
+          nombre: 'Amparo ficticio 1',
+          suficiencia: '20%',
+          descripcion: 'Descripción 1',
+        },
+        {
+          nombre: 'Amparo ficticio 2',
+          suficiencia: '2 SMLV',
+          descripcion: 'Descripción 2',
+        },
+        {
+          nombre: 'Amparo ficticio 4',
+          suficiencia: '1,50 SMLV',
+          descripcion: 'Descripción 4',
+        },
+      ]);
+    });
+
+    it('una Orden con póliza No no consulta amparos ni los envía', async () => {
+      rutasGet = rutasContrato(
+        { ...ordenCompra(), aplica_poliza: false },
+        proveedorJuridico,
+      );
+      rutasGet[URL.especificaciones(2)] = () => ok([]);
+
+      expect((await service.obtenerMinuta(2)).Status).toBe(200);
+
+      expect(get.mock.calls.map(([url]) => url)).not.toContain(URL.amparos(2));
+      expect(datosRenderizados()).not.toHaveProperty('amparos');
+    });
+
+    it('una Orden con póliza Sí los trae', async () => {
+      rutasGet = {
+        ...rutasContrato(
+          { ...ordenCompra(), aplica_poliza: true },
+          proveedorJuridico,
+        ),
+        [URL.especificaciones(2)]: () => ok([]),
+        [URL.amparos(2)]: () =>
+          ok([amparo(5, { suficiencia: 10, tipo_valor_amparo_id: 2 })]),
+      };
+
+      expect((await service.obtenerMinuta(2)).Status).toBe(200);
+
+      expect(datosRenderizados().amparos).toEqual([
+        {
+          nombre: 'Amparo ficticio 5',
+          suficiencia: '10%',
+          descripcion: 'Descripción 5',
+        },
+      ]);
+    });
+
+    it('sin amparos registrados (404) la minuta se genera con la lista vacía', async () => {
+      rutasGet[URL.amparos(1)] = () => {
+        throw noEncontrado();
+      };
+
+      expect((await service.obtenerMinuta(1)).Status).toBe(200);
+      expect(datosRenderizados().amparos).toEqual([]);
+    });
+
+    it('si el servicio de amparos falla, responde 502', async () => {
+      rutasGet[URL.amparos(1)] = () => {
+        throw caido();
+      };
+
+      expect((await service.obtenerMinuta(1)).Status).toBe(502);
     });
   });
 });
