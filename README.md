@@ -86,10 +86,16 @@ Genera el acta de aprobación de póliza en PDF (base64) a partir de la plantill
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/acta-poliza/contratos/:id` | Acta con la póliza y los amparos ya registrados para el contrato. |
-| POST | `/acta-poliza/contratos/borrador?contrato_id=<id>` | Borrador con los amparos tal como están en pantalla (aún sin registrar). Body: `{ "amparos": [{ "id", "valor", "fecha_inicio", "fecha_fin" }] }`. |
+| GET | `/acta-poliza/contratos/:id?poliza_id=<id>` | Acta con la póliza y los amparos ya registrados. |
+| POST | `/acta-poliza/contratos/borrador?contrato_id=<id>&poliza_id=<id>` | Borrador con los amparos tal como están en pantalla (aún sin registrar). Body: `{ "amparos": [{ "id", "valor", "fecha_inicio", "fecha_fin" }] }`. |
 
-Respuestas (en `Status`): `200` PDF generado, `400` faltan datos obligatorios o son inconsistentes, `404` contrato, póliza, contratista o plantilla no encontrados, `500` falta configurar `PLANTILLA_ACTA_POLIZA_ID`, `502` un servicio del que depende no respondió.
+**Póliza del acta (`poliza_id`, opcional; #447).** Un contrato puede tener varias pólizas (#351):
+- Con `poliza_id`, el número, la aseguradora, los amparos y la fecha de la firma salen todos de esa póliza. La póliza debe existir, estar activa y ser del contrato; si no, `404`. En el borrador, una fila con un amparo vinculado a otra póliza da `400`.
+- Sin `poliza_id`, si el contrato tiene una sola póliza activa funciona como antes. Si tiene varias, responde `409`, porque no se sabe cuál firmar.
+- `poliza_id` inválido (no es un entero positivo) responde HTTP `400`, como `contrato_id`.
+- IDEXUD sigue sin plantilla (`404`).
+
+Respuestas (en `Status`): `200` PDF generado, `400` faltan datos obligatorios o son inconsistentes, `404` contrato, póliza, contratista o plantilla no encontrados, `409` varias pólizas activas sin `poliza_id`, `500` falta configurar `PLANTILLA_ACTA_POLIZA_ID`, `502` un servicio del que depende no respondió.
 
 **Plantilla por ambiente:** el id de la plantilla PAAP (el `_id` que devuelve el serverless de plantillas al crear la versión) va en `PLANTILLA_ACTA_POLIZA_ID`, no en el código, porque cambia con cada versión y en cada ambiente. Si la variable no está definida o no es un ObjectId (24 caracteres hexadecimales), el acta responde `Status` 500 con el nombre de la variable y no usa ningún id de respaldo. `src/acta_poliza/conf.ts` solo dice qué unidades ejecutoras y tipos de contrato usan esa variable (IDEXUD todavía no tiene plantilla: `404`).
 
