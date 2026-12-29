@@ -61,6 +61,9 @@
               }
             }
           },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
+          },
           "404": {
             "description": "Contrato general no encontrado, o plantilla no configurada para su unidad ejecutora y tipo de contrato",
             "content": {
@@ -145,6 +148,9 @@
         "responses": {
           "200": {
             "description": "Solicitud procesada correctamente"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           }
         },
         "summary": "Datos precargados del acta de inicio, campos faltantes y prerrequisitos",
@@ -184,6 +190,9 @@
           },
           "400": {
             "description": "id inválido o cuerpo inválido"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           }
         },
         "summary": "Genera el acta de inicio: PDF (base64), registro del acta y contrato en ejecución",
@@ -226,6 +235,9 @@
           },
           "400": {
             "description": "contrato_id ausente o inválido"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           }
         },
         "summary": "Vista previa del acta de inicio en PDF (base64)",
@@ -251,6 +263,9 @@
         "responses": {
           "200": {
             "description": "Solicitud procesada correctamente"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           }
         },
         "summary": "Acta de inicio registrada para un contrato y su documento",
@@ -279,6 +294,9 @@
           },
           "400": {
             "description": "Faltan datos obligatorios del acta o la póliza es inconsistente (lista en Message)"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           },
           "404": {
             "description": "Recurso no encontrado"
@@ -339,6 +357,9 @@
           },
           "400": {
             "description": "contrato_id ausente o inválido"
+          },
+          "401": {
+            "description": "gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)"
           }
         },
         "summary": "Borrador del acta de aprobación de póliza en PDF (base64), con amparos aún sin registrar",

@@ -29,6 +29,11 @@ export class ActaInicioController {
     status: 200,
     description: 'Solicitud procesada correctamente',
   })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
+  })
   async obtenerPrecarga(@Param('id') id: number) {
     return await this.actaInicioService.obtenerPrecarga(id);
   }
@@ -55,6 +60,11 @@ export class ActaInicioController {
     description: 'Solicitud procesada correctamente',
   })
   @ApiResponse({ status: 400, description: 'contrato_id ausente o inválido' })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
+  })
   async previsualizar(
     @Query('contrato_id', ContratoIdPipe) contratoId: number,
     @Body() datos: DatosActaInicioDto,
@@ -82,6 +92,11 @@ export class ActaInicioController {
     description: 'Solicitud procesada correctamente',
   })
   @ApiResponse({ status: 400, description: 'id inválido o cuerpo inválido' })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
+  })
   async generar(
     @Param('id', new ContratoIdPipe(MENSAJE_ID_RUTA_INVALIDO)) id: number,
     @Body() datos: GenerarActaInicioDto,
@@ -101,6 +116,11 @@ export class ActaInicioController {
   @ApiResponse({
     status: 200,
     description: 'Solicitud procesada correctamente',
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
   })
   async obtenerActaPorContrato(@Param('id') id: number) {
     return await this.actaInicioService.obtenerActaPorContrato(id);

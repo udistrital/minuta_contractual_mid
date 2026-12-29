@@ -41,6 +41,10 @@ paths:
                 Success: false
                 Status: 400
                 Message: El id del contrato debe ser un entero positivo
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
         '404':
           description: >-
             Contrato general no encontrado, o plantilla no configurada para su
@@ -103,6 +107,10 @@ paths:
       responses:
         '200':
           description: Solicitud procesada correctamente
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
       summary: Datos precargados del acta de inicio, campos faltantes y prerrequisitos
       tags: &ref_0
         - ActaInicio
@@ -129,6 +137,10 @@ paths:
           description: Solicitud procesada correctamente
         '400':
           description: id inválido o cuerpo inválido
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
       summary: >-
         Genera el acta de inicio: PDF (base64), registro del acta y contrato en
         ejecución
@@ -158,6 +170,10 @@ paths:
           description: Solicitud procesada correctamente
         '400':
           description: contrato_id ausente o inválido
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
       summary: Vista previa del acta de inicio en PDF (base64)
       tags: *ref_0
   /acta-inicio/{id}:
@@ -173,6 +189,10 @@ paths:
       responses:
         '200':
           description: Solicitud procesada correctamente
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
       summary: Acta de inicio registrada para un contrato y su documento
       tags: *ref_0
   /acta-poliza/contratos/{id}:
@@ -192,6 +212,10 @@ paths:
           description: >-
             Faltan datos obligatorios del acta o la póliza es inconsistente
             (lista en Message)
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
         '404':
           description: Recurso no encontrado
         '500':
@@ -237,6 +261,10 @@ paths:
             PLANTILLA_ACTA_POLIZA_ID, 502 servicio dependiente no disponible
         '400':
           description: contrato_id ausente o inválido
+        '401':
+          description: >-
+            gestion_contractual_crud o gestion_contractual_mid rechazó la
+            autenticación (token ausente, inválido o vencido)
       summary: >-
         Borrador del acta de aprobación de póliza en PDF (base64), con amparos
         aún sin registrar
