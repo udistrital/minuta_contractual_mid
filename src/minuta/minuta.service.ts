@@ -1,4 +1,4 @@
-import { Injectable, HttpStatus } from '@nestjs/common';
+import { Injectable, HttpStatus, Logger } from '@nestjs/common';
 import { plantillas, RECURSOS_CRUD } from './conf';
 import { environment } from 'src/environments/environment';
 import { RespuestaMinutaDto } from './dto/respuesta-minuta.dto';
@@ -24,6 +24,7 @@ import { ProveedoresMidService } from '../services/proveedores-mid.service';
 import { OrdenadorSupervisorMidService } from '../services/ordenador-supervisor-mid.service';
 import { ClausulasParagrafosCrudService } from '../services/clausulas-paragrafos-crud.service';
 import { PlantillasMidService } from '../services/plantillas-mid.service';
+import { PresupuestoContractualMidService } from '../services/presupuesto-contractual-mid.service';
 
 // Marcador de los datos que todavía no existen (por ejemplo, el número de
 // contrato antes de quedar suscrito).
@@ -50,6 +51,7 @@ export const SERVICIOS_MINUTA = {
   proveedores: 'proveedores_mid',
   ordenadores: 'ordenador_supervisor_mid',
   clausulas: 'clausulas_paragrafos_crud',
+  presupuesto: 'presupuesto_contractual_mid',
   renderizadoHtml: 'plantillas_mid (paso 1: HTML)',
   renderizadoPdf: 'plantillas_mid (paso 2: PDF)',
 } as const;
@@ -62,6 +64,8 @@ const SERVICIOS_CON_TOKEN: string[] = [
 
 @Injectable()
 export class MinutaService {
+  private readonly logger = new Logger(MinutaService.name);
+
   constructor(
     private readonly gestionContractualCrud: GestionContractualCrudService,
     private readonly gestionContractualMid: GestionContractualMidService,
@@ -70,6 +74,7 @@ export class MinutaService {
     private readonly ordenadorSupervisorMid: OrdenadorSupervisorMidService,
     private readonly clausulasParagrafosCrud: ClausulasParagrafosCrudService,
     private readonly plantillasMid: PlantillasMidService,
+    private readonly presupuestoContractualMid: PresupuestoContractualMidService,
   ) {}
 
   // Realiza una solicitud GET. Devuelve null si el recurso no existe (404) y
@@ -198,7 +203,10 @@ export class MinutaService {
         this.obtenerEspecificaciones(contratoMid),
         this.obtenerContratista(contratoMid.proveedor_numero_documento),
         this.obtenerUnidadPlazo(contratoMid.unidad_ejecucion_id),
-        this.obtenerDisponibilidades(id),
+        this.obtenerDisponibilidadesConRubro(
+          id,
+          contratoMid.unidad_ejecutora_id,
+        ),
         this.obtenerSupervisor(id),
       ]);
       const ordenador = await this.obtenerOrdenador(ordenadorArgoId);
@@ -333,7 +341,13 @@ export class MinutaService {
       valor_pesos !== undefined &&
       valor_pesos !== '' &&
       Number.isFinite(Number(valor_pesos));
-    const cdps = this.formatearDisponibilidades(data.disponibilidades);
+    const disponibilidades = this.formatearDisponibilidades(
+      data.disponibilidades,
+    );
+    const cdps = disponibilidades.map(({ rubros, ...cdp }) => ({
+      ...cdp,
+      rubro: rubros.join(', '),
+    }));
     return {
       objeto: objeto || '',
       actividades: actividades || '',
@@ -347,6 +361,9 @@ export class MinutaService {
       vigencia_cdp: [...new Set(cdps.map((cdp) => cdp.vigencia_cdp))]
         .filter((vigencia) => vigencia !== '')
         .join(', '),
+      rubro_cdp: this.sinRepetir(
+        disponibilidades.flatMap((cdp) => cdp.rubros),
+      ).join(', '),
       cdps,
     };
   }
@@ -360,7 +377,7 @@ export class MinutaService {
   // CDP del contrato en el orden del CRUD: número y vigencia como texto
   private formatearDisponibilidades(
     disponibilidades: any,
-  ): { numero_cdp_id: string; vigencia_cdp: string }[] {
+  ): { numero_cdp_id: string; vigencia_cdp: string; rubros: string[] }[] {
     if (!Array.isArray(disponibilidades)) return [];
     return disponibilidades
       .filter(
@@ -373,7 +390,12 @@ export class MinutaService {
           cdp.vigencia_cdp_id === null || cdp.vigencia_cdp_id === undefined
             ? ''
             : String(cdp.vigencia_cdp_id),
+        rubros: Array.isArray(cdp.rubros) ? cdp.rubros : [],
       }));
+  }
+
+  private sinRepetir(valores: string[]): string[] {
+    return [...new Set(valores.filter((valor) => valor !== ''))];
   }
 
   // Plantilla por unidad ejecutora y tipo de contrato
@@ -494,6 +516,81 @@ export class MinutaService {
       ),
       SERVICIOS_MINUTA.crud,
     );
+  }
+
+  // CDP activos con los rubros de presupuesto_contractual_mid en `rubros`.
+  // Las consultas van en paralelo, una por CDP distinto, y no lanzan errores.
+  private async obtenerDisponibilidadesConRubro(
+    idContrato: number,
+    unidadEjecutoraId: number,
+  ) {
+    const disponibilidades = await this.obtenerDisponibilidades(idContrato);
+    if (!Array.isArray(disponibilidades) || disponibilidades.length === 0) {
+      return disponibilidades;
+    }
+    const unidad = environment.CODIGOS_UNIDAD_PRESUPUESTO[unidadEjecutoraId];
+    if (!unidad) {
+      this.logger.warn(
+        `rubro_cdp vacío: unidad_ejecutora_id=${unidadEjecutoraId} sin código de presupuesto`,
+      );
+      return disponibilidades;
+    }
+    const consultas = new Map<string, Promise<string[]>>();
+    const rubros = await Promise.all(
+      disponibilidades.map((cdp) => {
+        const numero = cdp?.numero_cdp_id;
+        const vigencia = cdp?.vigencia_cdp_id;
+        if (numero == null || vigencia == null) return [];
+        const clave = `${vigencia}/${numero}`;
+        if (!consultas.has(clave)) {
+          consultas.set(
+            clave,
+            this.obtenerRubrosCdp(String(numero), String(vigencia), unidad),
+          );
+        }
+        return consultas.get(clave);
+      }),
+    );
+    return disponibilidades.map((cdp, i) => ({ ...cdp, rubros: rubros[i] }));
+  }
+
+  // Rubros (descripcion) de un CDP, sin repetir. Vacío si la consulta falla.
+  private async obtenerRubrosCdp(
+    numero: string,
+    vigencia: string,
+    unidad: string,
+  ): Promise<string[]> {
+    const avisar = (causa: string) =>
+      this.logger.warn(
+        `rubro_cdp vacío: servicio=${SERVICIOS_MINUTA.presupuesto} ` +
+          `vigencia=${vigencia} cdp=${numero} causa=${causa}`,
+      );
+    try {
+      const respuesta = await this.presupuestoContractualMid.get('cdps', {
+        params: {
+          vigencia,
+          numero_disponibilidad: numero,
+          unidad_ejecutora: unidad,
+        },
+      });
+      const filas = respuesta.data?.Data;
+      if (
+        respuesta.error ||
+        !respuesta.data?.Success ||
+        !Array.isArray(filas)
+      ) {
+        avisar(`status ${respuesta.status} ${respuesta.error ?? ''}`.trim());
+        return [];
+      }
+      const rubros = this.sinRepetir(
+        filas.map((fila) => String(fila?.descripcion ?? '').trim()),
+      );
+      if (rubros.length === 0) avisar('sin descripcion');
+      return rubros;
+    } catch (error: any) {
+      avisar(error?.name ?? 'desconocido');
+      return [];
+    }
   }
 
   // Cargo de los supervisores del contrato para {{supervisor}} ("estará a
