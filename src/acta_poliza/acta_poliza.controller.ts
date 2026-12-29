@@ -67,6 +67,11 @@ export class ActaPolizaController {
     status: 502,
     description: 'Servicio dependiente no disponible',
   })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
+  })
   async obtenerActaPoliza(
     @Param('id') id: number,
     @Query('poliza_id', PolizaIdOpcionalPipe) polizaId?: number,
@@ -120,6 +125,11 @@ export class ActaPolizaController {
   @ApiResponse({
     status: 400,
     description: 'contrato_id ausente o inválido, o poliza_id inválido',
+  })
+  @ApiResponse({
+    status: 401,
+    description:
+      'gestion_contractual_crud o gestion_contractual_mid rechazó la autenticación (token ausente, inválido o vencido)',
   })
   async obtenerBorradorActaPoliza(
     @Query('contrato_id', ContratoIdPipe) contratoId: number,

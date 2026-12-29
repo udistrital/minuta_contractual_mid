@@ -4,10 +4,17 @@ import { environment } from 'src/environments/environment';
 import { RespuestaMinutaDto } from './dto/respuesta-minuta.dto';
 import { ServicioNoDisponibleError } from './servicio-no-disponible.error';
 import { numeroALetras } from './numero-a-letras';
-import { formatearFechaEnEspanol, formatearValorPesos } from './formatos';
+import {
+  formatearFechaEnEspanol,
+  formatearSuficiencia,
+  formatearValorPesos,
+} from './formatos';
 import { RespuestaServicio } from '../services/servicio-http.base';
 import {
   ErrorServicio,
+  NoAutorizadoException,
+  esNoAutorizado,
+  esRechazoDeAutenticacion,
   validarRespuesta,
 } from '../services/respuesta-servicio';
 import { GestionContractualCrudService } from '../services/gestion-contractual-crud.service';
@@ -47,6 +54,12 @@ export const SERVICIOS_MINUTA = {
   renderizadoPdf: 'plantillas_mid (paso 2: PDF)',
 } as const;
 
+// Servicios que reciben el token del usuario: su 401 sale como 401.
+const SERVICIOS_CON_TOKEN: string[] = [
+  SERVICIOS_MINUTA.crud,
+  SERVICIOS_MINUTA.mid,
+];
+
 @Injectable()
 export class MinutaService {
   constructor(
@@ -75,6 +88,12 @@ export class MinutaService {
       return data.Data;
     } catch (error: any) {
       if (error instanceof ServicioNoDisponibleError) throw error;
+      if (
+        esRechazoDeAutenticacion(error) &&
+        SERVICIOS_CON_TOKEN.includes(servicio)
+      ) {
+        throw new NoAutorizadoException(servicio);
+      }
       if (
         error instanceof ErrorServicio &&
         error.status === HttpStatus.NOT_FOUND
@@ -197,7 +216,9 @@ export class MinutaService {
         );
       }
 
-      const amparos = contratoMid.aplica_poliza ? this.obtenerAmparos() : null;
+      const amparos = this.aplicaPoliza(contratoMid)
+        ? await this.obtenerAmparos(id)
+        : null;
       const datosIniciales = this.obtenerDatosIniciales({
         contratoMid,
         vigencia,
@@ -218,6 +239,9 @@ export class MinutaService {
 
       return this.respuesta(HttpStatus.OK, 'Minuta generada exitosamente', pdf);
     } catch (error: any) {
+      if (esNoAutorizado(error)) {
+        return this.respuesta(HttpStatus.UNAUTHORIZED, error.message);
+      }
       if (error instanceof ServicioNoDisponibleError) {
         return this.respuesta(HttpStatus.BAD_GATEWAY, error.message);
       }
@@ -287,7 +311,7 @@ export class MinutaService {
     }
 
     if (data.amparos) {
-      datos.amparos = data.amparos; // Falta
+      datos.amparos = data.amparos;
     }
 
     if (data.clausulas) {
@@ -564,10 +588,40 @@ export class MinutaService {
     );
   }
 
-  // Lista de amparos
-  // X -> Petición para obtener lista de amparos
-  private obtenerAmparos() {
-    return [];
+  private esOrden(contrato: any): boolean {
+    const ordenes = [
+      environment.TIPOS_DE_CONTRATO.ORDEN_DE_SERVICIO,
+      environment.TIPOS_DE_CONTRATO.ORDEN_DE_COMPRA,
+    ];
+    return (
+      Number(contrato?.tipo_compromiso_id) ===
+        environment.TIPOS_DE_COMPROMISO.ORDEN ||
+      ordenes.includes(Number(contrato?.tipo_contrato_id))
+    );
+  }
+
+  private aplicaPoliza(contrato: any): boolean {
+    return this.esOrden(contrato) ? contrato?.aplica_poliza === true : true;
+  }
+
+  // Amparos activos con el formato de la cláusula de garantías
+  private async obtenerAmparos(idContrato: number | string) {
+    const data = await this.fetchData(
+      this.gestionContractualMid.get(`amparos-contratos/${idContrato}`),
+      SERVICIOS_MINUTA.mid,
+    );
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((amparo: any) => amparo && amparo.activo !== false)
+      .map((amparo: any) => ({
+        nombre: amparo.amparo || MARCADOR_FALTANTE,
+        suficiencia:
+          formatearSuficiencia(
+            amparo.suficiencia,
+            amparo.tipo_valor_amparo_id,
+          ) || MARCADOR_FALTANTE,
+        descripcion: amparo.descripcion || '',
+      }));
   }
 
   // Lista de especificaciones técnicas asociadas al id de un contrato general
