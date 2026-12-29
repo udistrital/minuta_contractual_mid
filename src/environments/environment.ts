@@ -1,8 +1,15 @@
+const UNIDADES_EJECUTORAS = {
+  RECTORIA: 6818,
+  IDEXUD: 6819,
+};
+
 export const environment = {
-  UNIDADES_EJECUTORAS: {
-    RECTORIA: 6818,
-    IDEXUD: 6819,
-  },
+  UNIDADES_EJECUTORAS,
+  // Código de la unidad ejecutora en presupuesto_contractual_mid
+  CODIGOS_UNIDAD_PRESUPUESTO: {
+    [UNIDADES_EJECUTORAS.RECTORIA]: '01',
+    [UNIDADES_EJECUTORAS.IDEXUD]: '02',
+  } as Record<number, string>,
   TIPOS_DE_COMPROMISO: {
     ORDEN: 6534,
     CONTRATO: 6535,

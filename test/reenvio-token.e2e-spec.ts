@@ -26,6 +26,7 @@ const ENTORNO: Record<string, string> = {
   ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores.test',
   PLANTILLAS_MID: 'http://plantillas.test',
   CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas.test',
+  PRESUPUESTO_CONTRACTUAL_MID: 'http://presupuesto.test',
 };
 
 type Respuesta = { status: number; data: any; demoraMs?: number };
@@ -143,6 +144,29 @@ describe('Reenvío del token y 401 del CRUD o del MID (e2e)', () => {
       // parámetros, proveedores, cláusulas: sin marcar, sin token
       expect(otros.length).toBeGreaterThan(0);
       expect(otros.every((l) => l.authorization === undefined)).toBe(true);
+    });
+
+    it('con token y un CDP: presupuesto también lo recibe', async () => {
+      ruteador = (url, metodo) => {
+        if (url.includes('disponibilidades-presupuestales/')) {
+          return OK([{ numero_cdp_id: 1, vigencia_cdp_id: 2026 }]);
+        }
+        if (url.startsWith('http://presupuesto.test/v1/cdps')) {
+          return OK([{ descripcion: 'Rubro ficticio' }]);
+        }
+        return minutaBase(url, metodo);
+      };
+
+      await request(app.getHttpServer())
+        .get('/minutas/contratos/5')
+        .set('Authorization', TOKEN_A);
+
+      const presupuesto = llamadas.filter((l) =>
+        l.url.startsWith('http://presupuesto.test/v1/cdps'),
+      );
+      expect(presupuesto).toHaveLength(1);
+      expect(presupuesto[0].url).toContain('unidad_ejecutora=01');
+      expect(presupuesto[0].authorization).toBe(TOKEN_A);
     });
 
     it('sin token: nadie recibe Authorization y la respuesta no es 401', async () => {

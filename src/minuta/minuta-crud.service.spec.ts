@@ -1,12 +1,16 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import {
   CAMPOS_OBLIGATORIOS_MINUTA,
   MARCADOR_FALTANTE,
   MinutaService,
 } from './minuta.service';
 import { SERVICIOS_EXTERNOS } from '../services/servicios.module';
+import { TIMEOUT_PRESUPUESTO_MS } from '../services/presupuesto-contractual-mid.service';
+import { environment } from '../environments/environment';
+import { plantillas } from './conf';
 
 // Datos ficticios. Las URL replican la forma de las variables de entorno:
 // terminan en "/" y la del CRUD incluye v1/.
@@ -18,6 +22,7 @@ const config: Record<string, string> = {
   ORDENADORES_SUPERVISORES_CONTRATACION_MID: 'http://ordenadores/v1/',
   CLAUSULAS_PARAGRAFOS_CRUD: 'http://clausulas/v1/',
   PLANTILLAS_MID: 'http://plantillas/v1/',
+  PRESUPUESTO_CONTRACTUAL_MID: 'http://presupuesto',
 };
 
 const URL = {
@@ -38,6 +43,7 @@ const URL = {
   ordenadorArgo: (id: number) => `http://ordenadores/v1/ordenadores/${id}`,
   clausulas: (id: number) => `http://clausulas/v1/contratos/${id}`,
   amparos: (id: number) => `http://mid/amparos-contratos/${id}`,
+  presupuesto: 'http://presupuesto/v1/cdps',
   html: 'http://plantillas/v1/plantilla/renderizar-html',
   pdf: 'http://plantillas/v1/plantilla/renderizar-pdf',
 };
@@ -120,7 +126,10 @@ const ordenadorArgo = {
   info_resolucion: 'Resolución 1 de 2026',
 };
 
-type Respuesta = () => any;
+type Respuesta = (opciones?: any) => any;
+
+// Filas de presupuesto_contractual_mid por 'unidad/vigencia/numero'
+type FilasCdp = Record<string, any[] | (() => any)>;
 
 describe('MinutaService con el CRUD de gestión contractual', () => {
   let service: MinutaService;
@@ -128,6 +137,8 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
   let rutasPost: Record<string, Respuesta>;
   let get: jest.SpyInstance;
   let post: jest.SpyInstance;
+  let request: jest.SpyInstance;
+  let filasCdp: FilasCdp;
 
   // Rutas de un contrato completo: id 1 (servicios) o 2 (orden de compra)
   const rutasContrato = (contrato: any, proveedor: any) => ({
@@ -141,13 +152,21 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     [URL.disponibilidades(contrato.id)]: () => ok([]),
     [URL.supervisores(contrato.id)]: () => ok([]),
     [URL.amparos(contrato.id)]: () => ok([]),
+    [URL.presupuesto]: ({ params }: any) => {
+      const filas =
+        filasCdp[
+          `${params.unidad_ejecutora}/${params.vigencia}/${params.numero_disponibilidad}`
+        ];
+      return typeof filas === 'function' ? filas() : ok(filas ?? []);
+    },
   });
 
   const responder =
-    (rutas: () => Record<string, Respuesta>) => async (url: string) => {
+    (rutas: () => Record<string, Respuesta>) =>
+    async (url: string, opciones?: any) => {
       const ruta = rutas()[url];
       if (!ruta) throw new Error(`URL no simulada: ${url}`);
-      return ruta();
+      return ruta(opciones);
     };
 
   // Datos que llegaron al renderizador en el paso 2
@@ -164,6 +183,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     }).compile();
     service = module.get<MinutaService>(MinutaService);
 
+    filasCdp = {};
     rutasGet = rutasContrato(contratoServicios(), proveedorNatural);
     rutasPost = {
       [URL.html]: () => ok('<html>minuta</html>'),
@@ -177,7 +197,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
       .mockImplementation(responder(() => rutasPost) as any);
     // La capa de servicios hace cada petición con axios.request; se pasa al
     // método simulado como (url, config) o (url, body, config).
-    jest
+    request = jest
       .spyOn(axios, 'request')
       .mockImplementation(({ method, url, data, ...config }: any) =>
         method === 'post' || method === 'put'
@@ -569,6 +589,304 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
     });
   });
 
+  describe('rubro del CDP (presupuesto_contractual_mid)', () => {
+    let aviso: jest.SpyInstance;
+
+    const usarCdps = (cdps: any[], contrato: any = contratoServicios()) => {
+      rutasGet = {
+        ...rutasContrato(contrato, proveedorNatural),
+        [URL.disponibilidades(contrato.id)]: () => ok(cdps),
+      };
+    };
+    const fila = (descripcion: string) => ({
+      descripcion,
+      rubro_interno: '1',
+      estadocdp: 'VIGENTE',
+    });
+    const consultasPresupuesto = () =>
+      get.mock.calls.filter(([url]) => url === URL.presupuesto);
+    const avisos = () => aviso.mock.calls.map(([mensaje]) => String(mensaje));
+
+    beforeEach(() => {
+      aviso = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    });
+
+    it('un CDP: rubro_cdp y el rubro en cdps, con la unidad 01 de Rectoría', async () => {
+      usarCdps([{ numero_cdp_id: 328, vigencia_cdp_id: 2024 }]);
+      filasCdp = { '01/2024/328': [fila('Rubro ficticio A')] };
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados()).toEqual(
+        expect.objectContaining({
+          rubro_cdp: 'Rubro ficticio A',
+          cdps: [
+            {
+              numero_cdp_id: '328',
+              vigencia_cdp: '2024',
+              rubro: 'Rubro ficticio A',
+            },
+          ],
+        }),
+      );
+      expect(consultasPresupuesto()).toHaveLength(1);
+      expect(consultasPresupuesto()[0][1].params).toEqual({
+        vigencia: '2024',
+        numero_disponibilidad: '328',
+        unidad_ejecutora: '01',
+      });
+      expect(avisos()).toEqual([]);
+    });
+
+    it('IDEXUD consulta con la unidad 02', async () => {
+      const idexud = environment.UNIDADES_EJECUTORAS.IDEXUD;
+      const tipo = contratoServicios().tipo_contrato_id;
+      const plantillaPrevia = plantillas[idexud][tipo];
+      plantillas[idexud][tipo] = 'plantilla-ficticia';
+      try {
+        usarCdps([{ numero_cdp_id: 3, vigencia_cdp_id: 2026 }], {
+          ...contratoServicios(),
+          unidad_ejecutora_id: idexud,
+        });
+        filasCdp = { '02/2026/3': [fila('Rubro ficticio IDEXUD')] };
+
+        const r = await service.obtenerMinuta(1);
+
+        expect(r.Status).toBe(200);
+        expect(consultasPresupuesto()[0][1].params.unidad_ejecutora).toBe('02');
+        expect(datosRenderizados().rubro_cdp).toBe('Rubro ficticio IDEXUD');
+      } finally {
+        plantillas[idexud][tipo] = plantillaPrevia;
+      }
+    });
+
+    it('unidad sin código de presupuesto: rubro vacío, sin consulta y con aviso', async () => {
+      const codigos = environment.CODIGOS_UNIDAD_PRESUPUESTO;
+      const rectoria = environment.UNIDADES_EJECUTORAS.RECTORIA;
+      const codigoPrevio = codigos[rectoria];
+      delete codigos[rectoria];
+      try {
+        usarCdps([{ numero_cdp_id: 3, vigencia_cdp_id: 2026 }]);
+
+        const r = await service.obtenerMinuta(1);
+
+        expect(r.Status).toBe(200);
+        expect(datosRenderizados().rubro_cdp).toBe('');
+        expect(consultasPresupuesto()).toHaveLength(0);
+        expect(avisos()).toEqual([
+          expect.stringContaining('unidad_ejecutora_id=6818'),
+        ]);
+      } finally {
+        codigos[rectoria] = codigoPrevio;
+      }
+    });
+
+    it('varios CDP: rubros en el orden de los números, unidos con ", "', async () => {
+      usarCdps([
+        { numero_cdp_id: 900, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 15, vigencia_cdp_id: 2025 },
+        { numero_cdp_id: 77, vigencia_cdp_id: 2026 },
+      ]);
+      filasCdp = {
+        '01/2026/900': [fila('Rubro C')],
+        '01/2025/15': [fila('Rubro A')],
+        '01/2026/77': [fila('Rubro B')],
+      };
+
+      await service.obtenerMinuta(1);
+
+      const datos = datosRenderizados();
+      expect(datos.numero_cdp_id).toBe('900, 15, 77');
+      expect(datos.rubro_cdp).toBe('Rubro C, Rubro A, Rubro B');
+      expect(datos.cdps.map((cdp: any) => cdp.rubro)).toEqual([
+        'Rubro C',
+        'Rubro A',
+        'Rubro B',
+      ]);
+    });
+
+    it('las consultas van en paralelo', async () => {
+      usarCdps([
+        { numero_cdp_id: 1, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 2, vigencia_cdp_id: 2026 },
+      ]);
+      let pendientes = 0;
+      let maximo = 0;
+      const lenta = (descripcion: string) => async () => {
+        pendientes++;
+        maximo = Math.max(maximo, pendientes);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        pendientes--;
+        return ok([fila(descripcion)]);
+      };
+      filasCdp = {
+        '01/2026/1': lenta('Rubro A'),
+        '01/2026/2': lenta('Rubro B'),
+      };
+
+      await service.obtenerMinuta(1);
+
+      expect(maximo).toBe(2);
+      expect(datosRenderizados().rubro_cdp).toBe('Rubro A, Rubro B');
+    });
+
+    it('rubro repetido: varias filas del mismo CDP y CDP con el mismo rubro salen una vez', async () => {
+      usarCdps([
+        { numero_cdp_id: 10, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 11, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 10, vigencia_cdp_id: 2026 },
+      ]);
+      filasCdp = {
+        '01/2026/10': [
+          fila('Rubro A'),
+          fila(' Rubro A '),
+          fila('Rubro B'),
+          fila(''),
+        ],
+        '01/2026/11': [fila('Rubro B')],
+      };
+
+      await service.obtenerMinuta(1);
+
+      const datos = datosRenderizados();
+      expect(datos.rubro_cdp).toBe('Rubro A, Rubro B');
+      expect(datos.cdps.map((cdp: any) => cdp.rubro)).toEqual([
+        'Rubro A, Rubro B',
+        'Rubro B',
+        'Rubro A, Rubro B',
+      ]);
+      // Un CDP repetido se consulta una vez
+      expect(consultasPresupuesto()).toHaveLength(2);
+    });
+
+    it('sin CDP: rubro vacío y no consulta presupuesto', async () => {
+      usarCdps([]);
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().rubro_cdp).toBe('');
+      expect(consultasPresupuesto()).toHaveLength(0);
+    });
+
+    it('CDP sin filas en presupuesto: rubro vacío y aviso', async () => {
+      usarCdps([{ numero_cdp_id: 5, vigencia_cdp_id: 2026 }]);
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().rubro_cdp).toBe('');
+      expect(avisos()).toEqual([
+        expect.stringContaining('vigencia=2026 cdp=5 causa=sin descripcion'),
+      ]);
+    });
+
+    it('fallo de uno de varios CDP: salen los demás y queda un aviso', async () => {
+      usarCdps([
+        { numero_cdp_id: 1, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 2, vigencia_cdp_id: 2026 },
+        { numero_cdp_id: 3, vigencia_cdp_id: 2026 },
+      ]);
+      filasCdp = {
+        '01/2026/1': [fila('Rubro A')],
+        '01/2026/2': () => {
+          throw error500();
+        },
+        '01/2026/3': [fila('Rubro C')],
+      };
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      const datos = datosRenderizados();
+      expect(datos.rubro_cdp).toBe('Rubro A, Rubro C');
+      expect(datos.cdps.map((cdp: any) => cdp.rubro)).toEqual([
+        'Rubro A',
+        '',
+        'Rubro C',
+      ]);
+      expect(avisos()).toEqual([
+        expect.stringContaining('vigencia=2026 cdp=2 causa=status 500'),
+      ]);
+    });
+
+    it('presupuesto caído: la minuta se genera con el rubro vacío', async () => {
+      usarCdps([{ numero_cdp_id: 1, vigencia_cdp_id: 2026 }]);
+      filasCdp = {
+        '01/2026/1': () => {
+          throw caido();
+        },
+      };
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().rubro_cdp).toBe('');
+      expect(avisos()).toEqual([expect.stringContaining('causa=status 502')]);
+    });
+
+    it('demora: la consulta usa el tiempo máximo y al vencer el rubro va vacío', async () => {
+      usarCdps([{ numero_cdp_id: 1, vigencia_cdp_id: 2026 }]);
+      filasCdp = {
+        '01/2026/1': () => {
+          throw new AxiosError(
+            `timeout of ${TIMEOUT_PRESUPUESTO_MS}ms exceeded`,
+            AxiosError.ECONNABORTED,
+          );
+        },
+      };
+
+      const r = await service.obtenerMinuta(1);
+
+      expect(r.Status).toBe(200);
+      expect(datosRenderizados().rubro_cdp).toBe('');
+      expect(avisos()).toEqual([expect.stringContaining('causa=status 504')]);
+      const peticion = request.mock.calls.find(
+        ([opciones]) => opciones.url === URL.presupuesto,
+      )?.[0];
+      expect(peticion.timeout).toBe(TIMEOUT_PRESUPUESTO_MS);
+      expect(TIMEOUT_PRESUPUESTO_MS).toBeLessThanOrEqual(3000);
+    });
+
+    it('sin la variable de entorno: rubro vacío, aviso y sin petición', async () => {
+      const original = config.PRESUPUESTO_CONTRACTUAL_MID;
+      delete config.PRESUPUESTO_CONTRACTUAL_MID;
+      try {
+        usarCdps([{ numero_cdp_id: 1, vigencia_cdp_id: 2026 }]);
+        filasCdp = { '01/2026/1': [fila('Rubro A')] };
+
+        const r = await service.obtenerMinuta(1);
+
+        expect(r.Status).toBe(200);
+        expect(datosRenderizados().rubro_cdp).toBe('');
+        expect(consultasPresupuesto()).toHaveLength(0);
+        expect(avisos()).toEqual([expect.stringContaining('causa=status 500')]);
+      } finally {
+        config.PRESUPUESTO_CONTRACTUAL_MID = original;
+      }
+    });
+
+    it('sin la variable de entorno el módulo se crea igual', async () => {
+      const sinVariable = { ...config };
+      delete sinVariable.PRESUPUESTO_CONTRACTUAL_MID;
+
+      const module = await Test.createTestingModule({
+        providers: [
+          MinutaService,
+          ...SERVICIOS_EXTERNOS,
+          {
+            provide: ConfigService,
+            useValue: { get: (k: string) => sinVariable[k] },
+          },
+        ],
+      }).compile();
+
+      expect(module.get(MinutaService)).toBeInstanceOf(MinutaService);
+    });
+  });
+
   describe('campos de las cláusulas y fecha de los estudios', () => {
     // Contrato con los datos que usan las cláusulas guardadas (ficticios)
     const conCampos = () => ({
@@ -607,7 +925,7 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
             'VEINTICINCO MILLONES TRESCIENTOS MIL CUATROCIENTOS CINCUENTA PESOS M/CTE',
           numero_cdp_id: '345',
           vigencia_cdp: '2026',
-          cdps: [{ numero_cdp_id: '345', vigencia_cdp: '2026' }],
+          cdps: [{ numero_cdp_id: '345', vigencia_cdp: '2026', rubro: '' }],
         }),
       );
       const urls = get.mock.calls.map(([url]) => url);
@@ -633,9 +951,9 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
       expect(datos.numero_cdp_id).toBe('900, 15, 77');
       expect(datos.vigencia_cdp).toBe('2026, 2025');
       expect(datos.cdps).toEqual([
-        { numero_cdp_id: '900', vigencia_cdp: '2026' },
-        { numero_cdp_id: '15', vigencia_cdp: '2025' },
-        { numero_cdp_id: '77', vigencia_cdp: '2026' },
+        { numero_cdp_id: '900', vigencia_cdp: '2026', rubro: '' },
+        { numero_cdp_id: '15', vigencia_cdp: '2025', rubro: '' },
+        { numero_cdp_id: '77', vigencia_cdp: '2026', rubro: '' },
       ]);
     });
 

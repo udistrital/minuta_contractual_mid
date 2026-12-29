@@ -19,6 +19,7 @@ PLANTILLAS_MID
 PARAMETROS_CRUD
 PROVEEDORES_MID
 ORDENADORES_SUPERVISORES_CONTRATACION_MID
+PRESUPUESTO_CONTRACTUAL_MID
 PLANTILLA_ACTA_POLIZA_ID: [id de la plantilla del acta de aprobación de póliza en el serverless de plantillas]
 ACTA_INICIO_MOCK: [true para probar el acta de inicio con datos simulados]
 PORT: [Puerto de ejecución API]
@@ -37,6 +38,9 @@ Nota: Las peticiones a estos servicios están centralizadas en `src/services`. C
 | `GESTION_CONTRACTUAL_MID` | gestion_contractual_mid | ninguna |
 | `PROVEEDORES_MID` | proveedores_mid | `v1` |
 | `CLAUSULAS_PARAGRAFOS_CRUD` | clausulas_paragrafos_crud | ninguna |
+| `PRESUPUESTO_CONTRACTUAL_MID` | presupuesto_contractual_mid | `v1` |
+
+Valor en pruebas de `PRESUPUESTO_CONTRACTUAL_MID`: `https://pruebasapi.intranetoas.udistrital.edu.co/presupuesto_contractual_mid`. Es la única variable que no impide generar la minuta: si falta o el servicio falla, `rubro_cdp` va vacío y se registra un aviso en el log.
 
 Las versiones salen del Swagger de cada API: `basePath: /v1` en las de Beego; las de NestJS exponen sus rutas en la raíz. Los servicios sin versión usan la variable tal cual (si trae una versión, se respeta).
 
@@ -59,7 +63,7 @@ La respuesta tiene el sobre `{ "Success", "Status", "Message", "Data" }` y el c�
 | `502` | `false` | Un servicio no respondió o respondió con error. `Message`: `Servicio no disponible: <servicio>`; en el renderizador indica el paso (1: HTML, 2: PDF). | — |
 | `500` | `false` | Error inesperado. | — |
 
-Servicios que consume: `GESTION_CONTRACTUAL_MID` (contrato con `?ids=true`), `GESTION_CONTRACTUAL_CRUD` (`ordenadores/`, `especificaciones-tecnicas/` y `disponibilidades-presupuestales/`), `PARAMETROS_CRUD` (año de la vigencia y unidad del plazo), `PROVEEDORES_MID` (contratista y representante), `ORDENADORES_SUPERVISORES_CONTRATACION_MID` (ordenador), `CLAUSULAS_PARAGRAFOS_CRUD` (cláusulas del contrato) y `PLANTILLAS_MID` (renderizado a HTML y luego a PDF).
+Servicios que consume: `GESTION_CONTRACTUAL_MID` (contrato con `?ids=true`), `GESTION_CONTRACTUAL_CRUD` (`ordenadores/`, `especificaciones-tecnicas/` y `disponibilidades-presupuestales/`), `PARAMETROS_CRUD` (año de la vigencia y unidad del plazo), `PROVEEDORES_MID` (contratista y representante), `ORDENADORES_SUPERVISORES_CONTRATACION_MID` (ordenador), `CLAUSULAS_PARAGRAFOS_CRUD` (cláusulas del contrato), `PRESUPUESTO_CONTRACTUAL_MID` (`cdps`, rubro de cada CDP) y `PLANTILLAS_MID` (renderizado a HTML y luego a PDF).
 
 #### Campos de las cláusulas
 
@@ -74,9 +78,12 @@ Las cláusulas guardadas conservan sus marcadores (`{{objeto}}`, `{{valorPesos}}
 | `valorTexto` | `valor_pesos` en letras, en mayúsculas y sin centavos (igual que el paso de cláusulas del MF) | `UN MILLÓN QUINIENTOS MIL PESOS M/CTE` |
 | `numero_cdp_id` | Números de los CDP activos del contrato, unidos con `, ` en el orden del CRUD | `321, 654` |
 | `vigencia_cdp` | Vigencias de esos CDP, sin repetir, unidas con `, ` | `2026, 2025` |
-| `cdps` | Lista `[{ numero_cdp_id, vigencia_cdp }]`, para recorrerla en una plantilla | — |
+| `rubro_cdp` | `descripcion` de cada CDP en `PRESUPUESTO_CONTRACTUAL_MID` (`GET cdps?vigencia&numero_disponibilidad&unidad_ejecutora`), en el orden de `numero_cdp_id`, sin repetir, unidas con `, ` | `Sueldo Básico, Honorarios` |
+| `cdps` | Lista `[{ numero_cdp_id, vigencia_cdp, rubro }]`, para recorrerla en una plantilla; `rubro` une sin repetir las filas de ese CDP | — |
 
-Estos campos **no son obligatorios**: si el contrato no tiene el dato, la variable va vacía y la minuta se genera. Si el CRUD o `PARAMETROS_CRUD` fallan al consultarlos, se responde `502`, como con los demás servicios. El rubro del CDP (`rubro_cdp`) no se envía: no está en el CRUD y depende de `presupuesto_contractual_mid`.
+Estos campos **no son obligatorios**: si el contrato no tiene el dato, la variable va vacía y la minuta se genera. Si el CRUD o `PARAMETROS_CRUD` fallan al consultarlos, se responde `502`, como con los demás servicios.
+
+El rubro se consulta en paralelo, una vez por CDP distinto, con la unidad ejecutora del contrato (`01` Rectoría, `02` IDEXUD; `CODIGOS_UNIDAD_PRESUPUESTO` en `src/environments/environment.ts`) y un tiempo máximo de 3 s. Si la variable falta, la consulta falla o vence el tiempo, ese rubro va vacío, se registra un aviso (`rubro_cdp vacío: ...`) y la minuta se genera igual; los demás CDP conservan su rubro.
 
 `fecha_suscripcion_estudios` se envía en español (`3 de noviembre de 2026`), tomada del texto de la fecha y sin conversión de zona horaria.
 
@@ -135,13 +142,14 @@ Pendientes conocidos: el catálogo de aseguradoras está fijo en el código (`TO
 Un middleware global guarda el `Authorization` de cada petición entrante en un
 contexto propio de la petición (`AsyncLocalStorage`, en
 `src/contexto-solicitud`). `ServicioHttpBase` lo agrega solo a los servicios
-marcados con `reenviaToken: true`: `gestion_contractual_crud` y
-`gestion_contractual_mid`. El token se conserva en los reintentos y en las
+marcados con `reenviaToken: true`: `gestion_contractual_crud`,
+`gestion_contractual_mid` y `presupuesto_contractual_mid`. El token se conserva en los reintentos y en las
 llamadas en paralelo, y no se mezcla entre peticiones simultáneas.
 
 - Si el consumidor pasa su propio `Authorization` en `headers`, ese tiene prioridad.
 - Si la petición llega sin token, no se agrega nada.
 - Parámetros, proveedores, ordenadores, cláusulas y plantillas no reciben el token.
+- Un 401 de `presupuesto_contractual_mid` no se convierte en 401: el rubro va vacío.
 - El token no se escribe en logs, errores ni respuestas.
 
 Si `gestion_contractual_crud` o `gestion_contractual_mid` responden 401, la
