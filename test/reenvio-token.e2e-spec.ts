@@ -11,6 +11,7 @@ import {
   esNoAutorizado,
 } from './../src/services/respuesta-servicio';
 import { GestionContractualCrudService } from './../src/services/gestion-contractual-crud.service';
+import { plantillas } from './../src/acta_poliza/conf';
 
 // e2e con el AppModule real (incluye el middleware del contexto) y los
 // servicios externos simulados con un adaptador de axios. Tokens ficticios.
@@ -288,6 +289,56 @@ describe('Reenvío del token y 401 del CRUD o del MID (e2e)', () => {
       expect(respuesta.body).toEqual(noAutorizado(servicio));
       expect(JSON.stringify(respuesta.body)).not.toContain('ficticio');
     });
+
+    it.each([
+      ['GET', '/acta-poliza/contratos/5?poliza_id=7', 'get'],
+      [
+        'borrador',
+        '/acta-poliza/contratos/borrador?contrato_id=5&poliza_id=7',
+        'post',
+      ],
+    ] as const)(
+      'acta de póliza con poliza_id (%s): la consulta de la póliza lleva el token y su 401 sale como HTTP 401',
+      async (_caso, ruta, metodo) => {
+        const variable =
+          plantillas[CONTRATO_MID.unidad_ejecutora_id][
+            CONTRATO_MID.tipo_contrato_id
+          ];
+        const previa = process.env[variable];
+        process.env[variable] = '0123456789abcdef01234567';
+        ruteador = (url) => {
+          if (esServicio(url, 'crud') && url.includes('contratos-generales/5'))
+            return OK(CONTRATO_MID);
+          if (esServicio(url, 'mid') && url.includes('/polizas')) return R401;
+          return OK();
+        };
+        try {
+          const peticion = request(app.getHttpServer())
+            [metodo](ruta)
+            .set('Authorization', TOKEN_A);
+          const respuesta = await (metodo === 'post'
+            ? peticion.send({ amparos: [] })
+            : peticion);
+
+          expect(respuesta.status).toBe(401);
+          expect(respuesta.body).toEqual(
+            noAutorizado('gestion_contractual_mid'),
+          );
+          const polizas = llamadas.filter(
+            (l) => esServicio(l.url, 'mid') && l.url.includes('/polizas'),
+          );
+          expect(polizas).toHaveLength(1);
+          expect(decodeURIComponent(polizas[0].url)).toContain('"id":7');
+          expect(polizas[0].authorization).toBe(TOKEN_A);
+          expect(
+            llamadas.some((l) => l.url.includes('amparos-contratos')),
+          ).toBe(false);
+        } finally {
+          if (previa === undefined) delete process.env[variable];
+          else process.env[variable] = previa;
+        }
+      },
+    );
 
     it('#17 acta de inicio: un 401 al guardar el acta corta la solicitud', async () => {
       ruteador = (url) => (esServicio(url, 'crud') ? R401 : OK());

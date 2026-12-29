@@ -39,6 +39,20 @@ const INVALIDOS = [
   '2147483648',
   '1&contrato_id=2',
 ];
+const POLIZA_ID_INVALIDO = {
+  Success: false,
+  Status: 400,
+  Message: 'El parámetro poliza_id debe ser un entero positivo',
+};
+const POLIZA_ID_INVALIDOS = [
+  '',
+  'abc',
+  '1.5',
+  '0',
+  '-1',
+  '2147483648',
+  '1&poliza_id=2',
+];
 const usuario = { usuario_id: 1, usuario_rol: 'ABOGADO_CONTRATACION_RECTOR' };
 const amparos = [
   {
@@ -185,6 +199,60 @@ describe('Rutas de actas con contrato_id (servicios simulados)', () => {
     );
   });
 
+  describe('GET /acta-poliza/contratos/:id (#447)', () => {
+    it('200: sin poliza_id llama al servicio como antes', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/acta-poliza/contratos/9001')
+        .expect(200);
+
+      expect(res.body).toEqual(respuestaBorrador);
+      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(
+        '9001',
+        undefined,
+        undefined,
+      );
+    });
+
+    it('200: con poliza_id lo pasa al servicio', async () => {
+      await request(app.getHttpServer())
+        .get('/acta-poliza/contratos/9001?poliza_id=4472')
+        .expect(200);
+
+      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(
+        '9001',
+        undefined,
+        4472,
+      );
+    });
+
+    it('200: los errores del acta siguen en el cuerpo (Status 409)', async () => {
+      const conflicto = {
+        Success: false,
+        Status: 409,
+        Message:
+          'El contrato tiene varias pólizas activas: indique la póliza del acta con el parámetro poliza_id',
+      };
+      actaPoliza.obtenerActaPoliza.mockResolvedValue(conflicto);
+      const res = await request(app.getHttpServer())
+        .get('/acta-poliza/contratos/9001')
+        .expect(200);
+
+      expect(res.body).toEqual(conflicto);
+    });
+
+    it.each(POLIZA_ID_INVALIDOS)(
+      '400: poliza_id=%s no ejecuta nada',
+      async (valor) => {
+        const res = await request(app.getHttpServer())
+          .get(`/acta-poliza/contratos/9001?poliza_id=${valor}`)
+          .expect(400);
+
+        expect(res.body).toEqual(POLIZA_ID_INVALIDO);
+        servicios().forEach((fn) => expect(fn).not.toHaveBeenCalled());
+      },
+    );
+  });
+
   describe('POST /acta-poliza/contratos/borrador', () => {
     it('201: genera el borrador con las filas enviadas', async () => {
       const res = await request(app.getHttpServer())
@@ -193,8 +261,40 @@ describe('Rutas de actas con contrato_id (servicios simulados)', () => {
         .expect(201);
 
       expect(res.body).toEqual(respuestaBorrador);
-      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(9001, amparos);
+      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(
+        9001,
+        amparos,
+        undefined,
+      );
     });
+
+    it('201: con poliza_id lo pasa al servicio (#447)', async () => {
+      await request(app.getHttpServer())
+        .post('/acta-poliza/contratos/borrador?contrato_id=9001&poliza_id=4472')
+        .send({ amparos })
+        .expect(201);
+
+      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(
+        9001,
+        amparos,
+        4472,
+      );
+    });
+
+    it.each(POLIZA_ID_INVALIDOS)(
+      '400: poliza_id=%s no ejecuta nada (#447)',
+      async (valor) => {
+        const res = await request(app.getHttpServer())
+          .post(
+            `/acta-poliza/contratos/borrador?contrato_id=9001&poliza_id=${valor}`,
+          )
+          .send({ amparos })
+          .expect(400);
+
+        expect(res.body).toEqual(POLIZA_ID_INVALIDO);
+        servicios().forEach((fn) => expect(fn).not.toHaveBeenCalled());
+      },
+    );
 
     it('201: sin amparos en el cuerpo envía una lista vacía, como antes', async () => {
       await request(app.getHttpServer())
@@ -202,7 +302,11 @@ describe('Rutas de actas con contrato_id (servicios simulados)', () => {
         .send({})
         .expect(201);
 
-      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(9001, []);
+      expect(actaPoliza.obtenerActaPoliza).toHaveBeenCalledWith(
+        9001,
+        [],
+        undefined,
+      );
     });
 
     it('400: sin contrato_id no ejecuta nada', async () => {

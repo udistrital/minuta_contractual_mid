@@ -977,6 +977,44 @@ describe('MinutaService con el CRUD de gestión contractual', () => {
       ]);
     });
 
+    it('incluye los amparos activos del contrato sin filtrar por póliza', async () => {
+      rutasGet = {
+        ...rutasContrato(
+          { ...contratoServicios(), aplica_poliza: true },
+          proveedorNatural,
+        ),
+        [URL.amparos(1)]: () =>
+          ok([
+            amparo(1, {
+              suficiencia: 20,
+              tipo_valor_amparo_id: 2,
+              poliza_id: 7,
+            }),
+            amparo(2, {
+              suficiencia: 10,
+              tipo_valor_amparo_id: 2,
+              poliza_id: 8,
+            }),
+            amparo(3, {
+              suficiencia: 5,
+              tipo_valor_amparo_id: 2,
+              poliza_id: null,
+            }),
+          ]),
+      };
+
+      expect((await service.obtenerMinuta(1)).Status).toBe(200);
+
+      expect(datosRenderizados().amparos.map((a: any) => a.nombre)).toEqual([
+        'Amparo ficticio 1',
+        'Amparo ficticio 2',
+        'Amparo ficticio 3',
+      ]);
+      expect(get.mock.calls.map(([url]) => url)).not.toContainEqual(
+        expect.stringContaining('polizas'),
+      );
+    });
+
     it('una Orden con póliza No no consulta amparos ni los envía', async () => {
       rutasGet = rutasContrato(
         { ...ordenCompra(), aplica_poliza: false },
